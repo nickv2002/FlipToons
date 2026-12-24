@@ -1,8 +1,11 @@
-// Browser Web Worker running the Monte Carlo AI off the main thread, so a
-// bot's turn doesn't freeze the UI mid-search. Vite ships this natively via
+// Browser Web Worker running the bots off the main thread, so a bot's turn
+// doesn't freeze the UI. Nearly every match is played by the value network
+// (packages/engine/ai/valueNet.ts), which answers in milliseconds; only Big
+// Button matches, which it isn't trained for, still use the Monte Carlo
+// search described below. Vite ships this natively via
 // `new Worker(new URL('./matchAiWorker.ts', import.meta.url), { type:
 // 'module' })` — no bundler config needed (Vite 6). Same idea as
-// packages/engine/ai/bench-worker.ts (a Bun worker for the offline
+// packages/engine/ai/bench-match-worker.ts (a Bun worker for the offline
 // benchmark); this is the browser counterpart, spawned per-tab instead of
 // pooled.
 //
@@ -18,24 +21,27 @@
 import type { Market } from '../../../../packages/engine/market'
 import type { Match, PlayerId } from '../../../../packages/engine/state'
 import type { MatchAction } from '../../../../packages/engine/matchActions'
-import { evaluateMatchCandidates, prepareMatchDecision } from '../../../../packages/engine/ai'
+import { evaluateMatchCandidates, prepareMatchDecision, scoreMatchWithNet, supportsValueNet } from '../../../../packages/engine/ai'
 import type { MatchDifficulty } from '../../../../packages/engine/ai'
 import type { CandidateWorkerRequest, CandidateWorkerResponse } from './matchAiCandidateWorker'
 
-export type MatchAiWorkerRequest = { match: Match; botSeatId: PlayerId; difficulty: MatchDifficulty }
+export type MatchAiWorkerRequest = { match: Match; botSeatId: PlayerId; difficulty: MatchDifficulty; requestId: number }
+// `requestId` is echoed back so useBotSeats.ts can drop an answer to a
+// position the table has since moved on from.
+//
 // `candidates` is every legal action this decision considered, with its
-// averaged Monte Carlo reward — otherwise this scoring is computed once per
+// estimated chance of winning — otherwise this scoring is computed once per
 // bot turn and thrown away, leaving no way to tell whether a bot's move was
 // actually the top-scored one or (per evaluateCandidates' tie-break) a
 // near-tie. `market` is the slot/price state the bot was actually choosing
 // against (from prepareMatchDecision's fast-forwarded `at`, not the raw
 // request — a decision can be fast-forwarded past a simultaneous prompt
 // first). Surfaced so useBotSeats.ts can attach both to the detail log.
-export type MatchAiWorkerResponse = { action: MatchAction; candidates: { action: MatchAction; score: number }[]; market: Market } | { error: string }
+export type MatchAiWorkerResponse = { action: MatchAction; candidates: { action: MatchAction; score: number }[]; market: Market; requestId: number } | { error: string; requestId: number }
 
 // apps/web's tsconfig carries the "DOM" lib (for the rest of the app), which
 // is incompatible with "WebWorker" in the same program — so, same workaround
-// as bench-worker.ts, the worker globals used here are declared locally
+// as bench-match-worker.ts, the worker globals used here are declared locally
 // rather than pulling in webworker lib repo-wide.
 declare const self: {
   onmessage: ((event: { data: MatchAiWorkerRequest }) => void) | null
@@ -71,7 +77,7 @@ function scoreOneCandidate(request: CandidateWorkerRequest): Promise<number> {
   })
 }
 
-// Pool-of-sub-workers dispatch queue, mirroring packages/engine/ai/bench.ts's
+// Pool-of-sub-workers dispatch queue, mirroring packages/engine/ai/bench-ab-pool.ts's
 // Bun worker pool shape (one worker per pool slot, refilled from a queue as
 // each finishes) — reused rather than reinvented. Spawned fresh for this ONE
 // decision and every sub-worker terminates once its single candidate is
@@ -102,6 +108,13 @@ async function scoreCandidatesInParallel(at: Match, botSeatId: PlayerId, candida
 }
 
 type Decision = { action: MatchAction; candidates: { action: MatchAction; score: number }[]; market: Market }
+
+async function chooseWithNet(match: Match, botSeatId: PlayerId, difficulty: MatchDifficulty): Promise<Decision> {
+  const { at } = prepareMatchDecision(match, botSeatId)
+  const candidates = await scoreMatchWithNet(at, botSeatId, difficulty)
+  if (candidates.length === 0) throw new Error(`matchAiWorker: ${botSeatId} has no legal decision right now (phase: ${at.shared.phase})`)
+  return { action: candidates[0]!.action, candidates, market: at.shared.market }
+}
 
 async function chooseBestMatchActionParallel(match: Match, botSeatId: PlayerId, difficulty: MatchDifficulty): Promise<Decision> {
   const { at, candidates } = prepareMatchDecision(match, botSeatId)
@@ -137,8 +150,15 @@ async function chooseBestMatchActionParallel(match: Match, botSeatId: PlayerId, 
 }
 
 self.onmessage = (event) => {
-  const { match, botSeatId, difficulty } = event.data
-  chooseBestMatchActionParallel(match, botSeatId, difficulty)
-    .then(({ action, candidates, market }) => self.postMessage({ action, candidates, market }))
-    .catch((e) => self.postMessage({ error: String(e) }))
+  const { match, botSeatId, difficulty, requestId } = event.data
+  const search = () => chooseBestMatchActionParallel(match, botSeatId, difficulty)
+  // The network's weights are a separate download. If that fails, a slower
+  // bot beats a stalled table.
+  const decision = supportsValueNet(match)
+    ? chooseWithNet(match, botSeatId, difficulty).catch((e) => {
+        console.warn('Bot network unavailable, using search instead:', e)
+        return search()
+      })
+    : search()
+  decision.then((d) => self.postMessage({ ...d, requestId })).catch((e) => self.postMessage({ error: String(e), requestId }))
 }

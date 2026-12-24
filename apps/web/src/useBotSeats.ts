@@ -7,7 +7,7 @@ import type { MatchAiWorkerRequest, MatchAiWorkerResponse } from './ai/matchAiWo
 
 export type BotSeat = { playerId: string; difficulty: MatchDifficulty }
 
-// One captured Monte Carlo decision, kept client-side (bot compute never
+// One captured bot decision, kept client-side (bot compute never
 // leaves the browser — see the worker header comment) so "Copy full detail
 // log" can explain WHY a bot took the action it did, not just narrate the
 // result. Round is read off `match.match.shared.round` at the moment the
@@ -58,12 +58,17 @@ export type UseBotSeatsResult = {
 // cap their log arrays — this is per-tab memory, not persisted.
 const MAX_DECISION_RECORDS = 500
 
+// The network answers in milliseconds, which would land a bot's whole turn as
+// one unreadable blur. Hold each move back so a person can follow the table.
+const MIN_THINK_MS = 700
+
 export function useBotSeats(match: MatchClient, bots: BotSeat[]): UseBotSeatsResult {
   const [thinkingSeatId, setThinkingSeatId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [decisions, setDecisions] = useState<BotDecisionRecord[]>([])
   const workerRef = useRef<Worker | null>(null)
   const inFlightRef = useRef(false)
+  const requestIdRef = useRef(0)
 
   const botsKey = bots.map((b) => `${b.playerId}:${b.difficulty}`).join(',')
 
@@ -87,6 +92,8 @@ export function useBotSeats(match: MatchClient, bots: BotSeat[]): UseBotSeatsRes
     if (!pending) return
 
     const requestMatch = match.match
+    const requestId = ++requestIdRef.current
+    let moveTimer: ReturnType<typeof setTimeout> | undefined
     inFlightRef.current = true
     setThinkingSeatId(pending.playerId)
     setError(null)
@@ -103,20 +110,25 @@ export function useBotSeats(match: MatchClient, bots: BotSeat[]): UseBotSeatsRes
     }
     const worker = workerRef.current
 
+    const startedAt = Date.now()
     const onMessage = (event: MessageEvent<MatchAiWorkerResponse>) => {
+      if (event.data.requestId !== requestId) return // answers a position that has since changed
       worker.removeEventListener('message', onMessage)
+      moveTimer = setTimeout(() => finish(event.data), Math.max(0, MIN_THINK_MS - (Date.now() - startedAt)))
+    }
+    const finish = (data: MatchAiWorkerResponse) => {
       inFlightRef.current = false
       setThinkingSeatId(null)
-      if ('error' in event.data) {
+      if ('error' in data) {
         // Simplest acceptable fallback (see the plan this hook was built
         // from): surface it and stop. A stalled bot seat still has a live
         // socket, so the server's own disconnect-based turn timeout does NOT
         // apply here — this is a known gap, not an oversight, and inventing
         // a second recovery path client-side would be speculative.
-        setError(event.data.error)
+        setError(data.error)
         return
       }
-      const { action, candidates, market } = event.data
+      const { action, candidates, market } = data
       setDecisions((prev) => {
         const next = [
           ...prev,
@@ -131,14 +143,20 @@ export function useBotSeats(match: MatchClient, bots: BotSeat[]): UseBotSeatsRes
         ]
         return next.length > MAX_DECISION_RECORDS ? next.slice(next.length - MAX_DECISION_RECORDS) : next
       })
-      match.act(event.data.action, pending.playerId)
+      match.act(action, pending.playerId)
     }
     worker.addEventListener('message', onMessage)
-    const request: MatchAiWorkerRequest = { match: requestMatch, botSeatId: pending.playerId, difficulty: pending.difficulty }
+    const request: MatchAiWorkerRequest = { match: requestMatch, botSeatId: pending.playerId, difficulty: pending.difficulty, requestId }
     worker.postMessage(request)
 
+    // Runs when the match changes, including while this decision is still
+    // pending (e.g. another seat answered a simultaneous prompt). Release the
+    // in-flight lock so the next run can ask again about the new position —
+    // leaving it held would stall the bot for good.
     return () => {
       worker.removeEventListener('message', onMessage)
+      clearTimeout(moveTimer)
+      if (requestIdRef.current === requestId) inFlightRef.current = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botsKey, match.match])

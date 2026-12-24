@@ -63,9 +63,9 @@ export type AiOptions = {
 }
 
 // Tuned against a batch of 40 seeds/season at 'normal' difficulty after
-// fixing soloAdapter.ts's reward-on-cap-hit bug (see its own comment): with
+// fixing the old solo bot's reward-on-cap-hit bug (see its own comment): with
 // the old 24/60 defaults, most season-2 playouts were still running (bigger
-// card pool, more market steps per round — see soloAdapter's benchmark
+// card pool, more market steps per round — see the old solo bot's benchmark
 // notes) when maxStepsPerPlayout cut them off, so the search was starved of
 // real signal regardless of the reward fix. 150/150 reaches ~75%/~55% win
 // rate on season 1/2 respectively (target was ~50% on each) at ~2.5-3s per
@@ -144,7 +144,7 @@ function rolloutStep<S, A>(adapter: AiAdapter<S, A>, state: S, rng: Rng, tempera
     // apply() is documented pure (AiAdapter's contract) — it must not mutate
     // its `state` argument, so scoring a candidate's resulting state needs
     // no adapter.clone() here (an earlier version of this cloned per
-    // candidate per rollout step and made soloAdapter's structuredClone the
+    // candidate per rollout step and made the old solo bot's structuredClone the
     // dominant cost). The resulting states are kept alongside their scores
     // (rather than re-applying the winning candidate a second time to
     // return it, as an earlier version did) — apply() being pure means a
@@ -213,9 +213,9 @@ export type ScoredAction<A> = { action: A; score: number }
 // heuristically-better candidate instead of raw array order) and reverted:
 // with a small simulation count, most candidates' averaged reward ties or
 // nearly ties (`evaluateAction`'s .sort below is STABLE, so a tie keeps
-// whatever order it was handed), and it turns out soloAdapter's
+// whatever order it was handed), and it turns out the old solo bot's
 // heuristicScore ranks "dismiss the whole grid" surprisingly high (several
-// fame bonuses read the dismissed pile — see soloAdapter's own reward()
+// fame bonuses read the dismissed pile — see the old solo bot's own reward()
 // comment for the measured seed). A pre-sort meant as a minor tie-break
 // ended up deciding real games outright: seed 102 (easy, season 1) got
 // stuck dismissing forever with the pre-sort in, and resolved normally at

@@ -36,7 +36,7 @@ import { matchScoreState, liveGridFame } from './heuristic'
 
 const cards = cardsById()
 
-// Mirrors soloAdapter.ts's choicesForEffects/selectionsFor exactly — a
+// Mirrors the old solo bot's choicesForEffects/selectionsFor exactly — a
 // PlayerView IS a GameState (state.ts: `export type GameState = PlayerView`),
 // so hireChoices.ts's computePendingChoice/buildEffectChoices need no
 // match-specific variant.
@@ -319,7 +319,7 @@ function fameLead(match: Match, botSeatId: PlayerId): number {
 
 // Relative-standing reward — multiplayer has no fame THRESHOLD to clear
 // (CLAUDE.md: "no cumulative score anywhere... don't invent one"), so
-// soloAdapter.ts's win/loss-against-a-threshold reward has no equivalent
+// the old solo bot's win/loss-against-a-threshold reward has no equivalent
 // here. What decides a match is standing relative to the other seats at the
 // Final Flip, so that's what this measures too.
 //
@@ -334,8 +334,8 @@ function fameLead(match: Match, botSeatId: PlayerId): number {
 // Non-terminal (maxStepsPerPlayout cut a playout off before 'ended'): partial
 // credit from the CURRENT fame lead, normalized against fameToTriggerEndgame
 // and clamped well below the terminal win value — same reasoning as
-// soloAdapter.ts's frozen-progress fallback, and the same bug class it warns
-// about. soloAdapter.ts hit a real bug here (seed 102, easy/season 1): a
+// the old solo bot's frozen-progress fallback, and the same bug class it warns
+// about. the old solo bot hit a real bug here (seed 102, easy/season 1): a
 // reward that read the LIVE grid made repeatedly dismissing the bot's own
 // grid look like a winning move to the search, because several fame bonuses
 // read the dismissed pile, and the rollout looped dismissing forever instead
@@ -386,10 +386,10 @@ export function buildMatchAdapter(botSeatId: PlayerId): AiAdapter<Match, MatchAc
     // fast-forwards every OTHER seat with a fixed policy (opponentActionFor
     // above), so a rollout step choosing among the BOT's own candidates has
     // no adversarial signal to weigh from that side anyway. This is the
-    // MATCH variant, not solo's scoreState — it drops scoreState's
+    // MATCH variant, not the old solo bot's scoreState — it drops that one's
     // deck-conservation/depletion-avoidance terms, which are calibrated
     // around solo's deck-depletion LOSS condition (a match never ends that
-    // way — see matchScoreState's own comment). Wiring plain scoreState
+    // way — see matchScoreState's own comment). Wiring the solo version
     // here measured a real regression on season 1 specifically
     // (bench-match.ts: 25%/75% against the pre-heuristic uniform-random
     // baseline, both seats making their own real decisions, fixed 150-sim
@@ -430,7 +430,7 @@ export function buildMatchAdapter(botSeatId: PlayerId): AiAdapter<Match, MatchAc
   }
 }
 
-// Convenience re-exports mirroring soloAdapter.ts's own pattern, so a caller
+// Convenience re-exports mirroring the old solo bot's own pattern, so a caller
 // driving the match AI doesn't need to import match.ts separately just for
 // match construction/turn-gating helpers.
 export { buildNewMatch, isSolo, hasAnyLegalMarketAction }

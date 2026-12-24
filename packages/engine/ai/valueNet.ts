@@ -1,0 +1,217 @@
+// The match bot: a small neural network that looks at a position and answers
+// "how likely is this seat to win from here?". Same idea as the Race for the
+// Galaxy AI (and TD-Gammon before it): trained offline by temporal-difference
+// self-play (train-value-net.ts), then used at decision time by applying each
+// legal action ONCE and picking the best-looking result. No playouts — a
+// decision costs milliseconds where the Monte Carlo search in core.ts costs
+// seconds, and it plays stronger. See VALUE-NET.md for measurements and for
+// when the weights need retraining.
+//
+// Unlike the Monte Carlo search, it never uses hidden information: draw piles
+// are reshuffled before a candidate is applied (hideUnseen), so a decision
+// can't depend on what a refill or the next flip is really going to be.
+//
+// Scope: 2-4 seats, any season choice, Big Button OFF. Big Button matches
+// still go to the Monte Carlo search (supportsValueNet).
+import { applyMatchAction } from '../matchActions'
+import type { MatchAction } from '../matchActions'
+import { shuffle } from '../rng'
+import type { Rng } from '../rng'
+import { cardsById } from '../setup'
+import type { Season } from '../cards/types'
+import type { Match, PlayerId } from '../state'
+import type { Grid } from '../types'
+import type { ScoredAction } from './core'
+import { buildMatchAdapter } from './matchAdapter'
+
+const cards = cardsById()
+// Input order. Sorted so it doesn't depend on card-table order — but ADDING or
+// renaming a card still shifts it, which invalidates every weights file.
+const cardIds = Object.keys(cards).sort()
+const cardIndex = new Map(cardIds.map((id, i) => [id, i]))
+const CARDS = cardIds.length
+
+export const HIDDEN = 48
+const SEAT_SCALARS = 7
+const TABLE_SCALARS = 7
+const CARD_SCALE = 0.5 // keeps a typical copy count in the same rough range as the scalars
+
+export const inputCount = (seats: number) => CARDS * (2 * seats + 1) + SEAT_SCALARS * seats + TABLE_SCALARS
+// input->hidden, hidden biases, hidden->output, output bias
+export const weightCount = (seats: number) => inputCount(seats) * HIDDEN + HIDDEN + HIDDEN + 1
+
+// Sparse input vector: only a few dozen of the several hundred inputs are ever nonzero.
+export type Features = { index: number[]; value: number[] }
+
+function gridCards(grid: Grid): string[] {
+  return [...grid.base, ...grid.extraRows].flatMap((row) => row.flatMap((slot) => slot?.cards ?? []))
+}
+
+// Public information only. A seat's deck and grid are counted together: which
+// cards it owns is public, the order they'll come out in is not, and the grid
+// goes back into the deck at Cleanup anyway.
+export function featuresOf(match: Match, seatIndex: number): Features {
+  const seats = match.players.length
+  const { shared } = match
+  const threshold = shared.fameToTriggerEndgame || 1 // host-typed, so 0 is possible
+  const values = new Map<number, number>()
+  const add = (i: number, v: number) => {
+    if (v !== 0) values.set(i, (values.get(i) ?? 0) + v)
+  }
+  const addCard = (block: number, id: string) => add(block * CARDS + cardIndex.get(id)!, CARD_SCALE)
+  const seatBase = CARDS * (2 * seats + 1)
+
+  for (let offset = 0; offset < seats; offset++) {
+    // Own seat first, then opponents in turn order.
+    const index = (seatIndex + offset) % seats
+    const player = match.players[index]!
+    const owned = [...player.deck, ...gridCards(player.grid)]
+    for (const id of owned) addCard(offset, id)
+    for (const id of player.dismissed) addCard(seats + offset, id)
+    const base = seatBase + SEAT_SCALARS * offset
+    add(base, owned.length / 10)
+    add(base + 1, player.fame / 10)
+    add(base + 2, player.fameGeneratedThisRound / threshold)
+    add(base + 3, player.actionsRemaining / 2)
+    add(base + 4, player.fameGeneratedThisRound >= shared.fameToTriggerEndgame ? 1 : 0)
+    add(base + 5, shared.criticsChoiceHolder === player.playerId ? 1 : 0)
+    add(base + 6, match.firstPlayerIndex === index ? 1 : 0)
+  }
+  for (const id of shared.market.slots) if (id !== null) addCard(2 * seats, id)
+
+  const base = seatBase + SEAT_SCALARS * seats
+  add(base, shared.round / 10)
+  add(base + 1, shared.toonDeck.length / 30)
+  add(base + 2, shared.toonDeckDepleted ? 1 : 0)
+  add(base + 3, shared.endgameTriggered ? 1 : 0)
+  add(base + 4, shared.phase === 'market' ? 1 : 0)
+  add(base + 5, match.activePlayerIndex === seatIndex ? 1 : 0)
+  add(base + 6, shared.fameToTriggerEndgame / 30)
+
+  return { index: [...values.keys()], value: [...values.values()] }
+}
+
+// Win probability in (0, 1). `hidden` receives the hidden-layer activations,
+// which training needs for backpropagation.
+export function predict(weights: Float32Array, features: Features, hidden = new Float32Array(HIDDEN)): number {
+  const outputBias = weights.length - 1
+  const outputs = outputBias - HIDDEN
+  const biases = outputs - HIDDEN
+  for (let h = 0; h < HIDDEN; h++) hidden[h] = weights[biases + h]!
+  for (let k = 0; k < features.index.length; k++) {
+    const row = features.index[k]! * HIDDEN
+    const v = features.value[k]!
+    for (let h = 0; h < HIDDEN; h++) hidden[h]! += v * weights[row + h]!
+  }
+  let z = weights[outputBias]!
+  for (let h = 0; h < HIDDEN; h++) {
+    hidden[h] = Math.tanh(hidden[h]!)
+    z += hidden[h]! * weights[outputs + h]!
+  }
+  return 1 / (1 + Math.exp(-z))
+}
+
+// Re-deals everything a player can't see: the toon deck's order, each deck's
+// order, and the seeds that decide future shuffles.
+export function hideUnseen(match: Match, rng: Rng): Match {
+  return {
+    ...match,
+    shared: { ...match.shared, toonDeck: shuffle(match.shared.toonDeck, rng) },
+    players: match.players.map((p) => ({ ...p, deck: shuffle(p.deck, rng), rng: Math.floor(rng() * 2 ** 32) })),
+  }
+}
+
+export type NetOptions = {
+  rng: Rng
+  samples?: number // re-deals averaged per candidate, smoothing over which card a refill happens to reveal
+  noise?: number // stddev added to each score's log-odds — how the easier difficulties are made
+}
+
+const logit = (p: number) => Math.log(p / (1 - p))
+const gaussian = (rng: Rng) => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng())
+
+// Highest first; ties keep legalCandidates' order, same as core.ts. `match`
+// must already be at a real decision for this seat.
+export function scoreWithNet(weights: Float32Array, match: Match, seatId: PlayerId, { rng, samples = 1, noise = 0 }: NetOptions): ScoredAction<MatchAction>[] {
+  const candidates = buildMatchAdapter(seatId).legalCandidates(match)
+  if (candidates.length === 1) return [{ action: candidates[0]!, score: NaN }] // nothing to compare it against
+  const seatIndex = match.players.findIndex((p) => p.playerId === seatId)
+  const totals = candidates.map(() => 0)
+  for (let s = 0; s < samples; s++) {
+    const dealt = hideUnseen(match, rng) // one deal shared by every candidate, so luck cancels out of the comparison
+    candidates.forEach((action, i) => {
+      totals[i]! += predict(weights, featuresOf(applyMatchAction(dealt, seatId, action).match, seatIndex))
+    })
+  }
+  return candidates
+    .map((action, i) => {
+      const mean = totals[i]! / samples
+      return { action, score: noise === 0 ? mean : 1 / (1 + Math.exp(-(logit(mean) + noise * gaussian(rng)))) }
+    })
+    .sort((a, b) => b.score - a.score)
+}
+
+export function supportsValueNet(match: Match): boolean {
+  return match.shared.resetEffect === null && match.players.length >= 2 && match.players.length <= 4
+}
+
+// A Match doesn't record which season it was set up with, but its cards say.
+export function seasonOf(match: Match): Season {
+  const seasons = new Set<number>()
+  const see = (ids: (string | null)[]) => ids.forEach((id) => id !== null && seasons.add(cards[id]!.season))
+  see(match.shared.toonDeck)
+  see(match.shared.market.slots)
+  for (const p of match.players) see([...p.deck, ...gridCards(p.grid), ...p.dismissed])
+  return seasons.size > 1 ? 'both' : seasons.has(2) ? 2 : 1
+}
+
+// Weights file: one float32 scale, then every weight as an int16 multiple of it.
+export function encodeWeights(weights: Float32Array): Uint8Array {
+  const scale = weights.reduce((max, w) => Math.max(max, Math.abs(w)), 0) / 32767
+  const bytes = new Uint8Array(4 + weights.length * 2)
+  new Float32Array(bytes.buffer, 0, 1)[0] = scale
+  new Int16Array(bytes.buffer, 4).set(weights.map((w) => Math.round(w / scale)))
+  return bytes
+}
+
+export function decodeWeights(buffer: ArrayBuffer, seats: number): Float32Array {
+  const expected = 4 + weightCount(seats) * 2
+  if (buffer.byteLength !== expected) {
+    throw new Error(`ai/valueNet.ts: weights are ${buffer.byteLength} bytes, expected ${expected} — the card list or inputs changed, retrain (see VALUE-NET.md)`)
+  }
+  const scale = new Float32Array(buffer, 0, 1)[0]!
+  return Float32Array.from(new Int16Array(buffer, 4), (w) => w * scale)
+}
+
+// Spelled out one by one because Vite only finds and ships assets written as a
+// literal `new URL('...', import.meta.url)`.
+const WEIGHT_URLS: Record<string, URL> = {
+  '1-2': new URL('./weights/s1-p2.bin', import.meta.url),
+  '1-3': new URL('./weights/s1-p3.bin', import.meta.url),
+  '1-4': new URL('./weights/s1-p4.bin', import.meta.url),
+  '2-2': new URL('./weights/s2-p2.bin', import.meta.url),
+  '2-3': new URL('./weights/s2-p3.bin', import.meta.url),
+  '2-4': new URL('./weights/s2-p4.bin', import.meta.url),
+  'both-2': new URL('./weights/both-p2.bin', import.meta.url),
+  'both-3': new URL('./weights/both-p3.bin', import.meta.url),
+  'both-4': new URL('./weights/both-p4.bin', import.meta.url),
+}
+
+const loaded = new Map<string, Promise<Float32Array>>()
+
+export function loadWeights(season: Season, seats: number): Promise<Float32Array> {
+  const key = `${season}-${seats}`
+  let weights = loaded.get(key)
+  if (!weights) {
+    weights = fetch(WEIGHT_URLS[key]!)
+      .then((res) => {
+        if (!res.ok) throw new Error(`ai/valueNet.ts: couldn't load bot weights (${res.status})`)
+        return res.arrayBuffer()
+      })
+      .then((buffer) => decodeWeights(buffer, seats))
+    // Don't cache a failure: a dropped connection should be retryable.
+    weights.catch(() => loaded.delete(key))
+    loaded.set(key, weights)
+  }
+  return weights
+}

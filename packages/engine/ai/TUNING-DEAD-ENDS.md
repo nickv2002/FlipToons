@@ -6,6 +6,8 @@ The shipped state (what these were tried _against_) is documented in `matchAdapt
 
 **The recurring shape.** Nearly every rejected value below shows the same pattern: a change that wins on season 1 loses on season 2, or vice versa. Season 1 and season 2 have different card pools and different market/deck sizes (see `CLAUDE.md`), and they respond to additive heuristic terms in opposite directions often enough that **a result on one season alone proves nothing** — always validate both seasons before trusting a tuning change. `bench-ab-pool.ts`'s multi-season support exists specifically so this is one run, not an excuse to skip season 2.
 
+_The solo bot, its `scoreState` and `bench.ts` have since been removed. Entries that mention them are history._
+
 ## Rejected: solo's full `scoreState` reused directly for match play
 
 **What was tried:** wiring `heuristic.ts`'s existing solo `scoreState` straight into `matchAdapter.ts`'s `heuristicScore` hook, unmodified.

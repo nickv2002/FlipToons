@@ -12,7 +12,7 @@ export type ResolveLogProps = {
   // the live equivalent, computed from current state, shown only for the
   // latest round and only until that round's own captured summary lands.
   currentRoundSummary?: FameSummaryEntry[]
-  // Multiplayer-only, client-side Monte Carlo candidate scoring (see
+  // Multiplayer-only, client-side bot candidate scoring (see
   // useBotSeats.ts) — solo has no bot seats in the web UI, so this is
   // undefined/empty there. Merged into "Copy full detail log" so a bot's
   // move can be judged against what it actually considered, not just the

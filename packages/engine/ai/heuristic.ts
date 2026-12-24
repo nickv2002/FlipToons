@@ -1,6 +1,5 @@
 // A cheap, non-cheating state evaluator for the Monte Carlo AI's rollout
-// policy and reward fallback (core.ts's optional `heuristicScore` hook,
-// soloAdapter.ts's `reward()`). "Non-cheating" means every input here is
+// policy (core.ts's optional `heuristicScore` hook). "Non-cheating" means every input here is
 // either a static Card field or GameState the player already sees on screen
 // (grid, market, dismissed pile, remaining deck COUNT) — never shuffled
 // future draw order or any other hidden state.
@@ -33,7 +32,7 @@ const cards = cardsById()
 // heuristic can call it per-seat (own view AND opponents' views — a Match
 // carries every seat's PlayerView, so there's no information-hiding issue)
 // to build a relative-standing signal, rather than only this file's own
-// single-view scoreState/matchScoreState.
+// single-view matchScoreState.
 export function liveGridFame(state: GameState): number {
   const breakdown = scoreGrid(state.grid, cards, state.deck.length, {
     dogElsewhere: dogElsewhereFromMarket(state),
@@ -112,13 +111,13 @@ function effectSynergySignal(state: GameState): number {
 //     with nothing to show for it on the grid is worse than one that
 //     converted it, so this is a smaller secondary weight, not a proxy for
 //     the same thing liveFame measures.
-//   - a depletion penalty mirroring soloAdapter's existing reward() docking,
+//   - a depletion penalty mirroring the old solo bot's existing reward() docking,
 //     kept here so both call sites (rollout bias and reward fallback) agree
 //     on what "trending toward a loss" looks like.
 //   - effect synergy (cardValue.ts's effectSynergyCredit + typeTags synergy
 //     above): a SMALL, NARROWLY-SCOPED additive top-up for state.deck. This
 //     file's original 3-signal formula, run on the exact 40-seed benchmark
-//     (packages/engine/ai/bench.ts), reproduces season 1 82.5% / season 2
+//     (the old solo bench, since removed), reproduces season 1 82.5% / season 2
 //     57.5% / 'both' 90.0% BIT FOR BIT (confirmed by stashing this file back
 //     to its git-HEAD/pre-this-work state and rerunning) — that IS the
 //     baseline this signal must not regress. An earlier version of this
@@ -176,7 +175,7 @@ const EFFECT_SYNERGY_WEIGHT = 0.02
 // forced S2-start, pool=35, n=40 — and it looked real there: S2-start
 // 67.5% -> 72.5%, S1-start unchanged at 87.5%. 0.1 on the same test
 // regressed BOTH sides (82.5%/62.5%), confirming a real, narrow, non-noise
-// effect on THAT slice. But the full ai/bench.ts suite at n=100 (real
+// effect on THAT slice. But the full solo bench suite at n=100 (real
 // season-1-alone and season-2-alone pools, not the artificial combined-pool
 // paired setup) told a different story at 0.05: season 1 alone dropped
 // 82.5% -> 77.0% (a real loss at n=100, not noise) while season 2 alone
@@ -191,17 +190,6 @@ const EFFECT_SYNERGY_WEIGHT = 0.02
 // more carefully-scoped signal may still want.
 const DEAD_WEIGHT_DISCOUNT_WEIGHT = 0
 
-// Weight for deckConservationSignal below. Swept on the 40-seed season-2
-// bench (which the signal targets, being 0 whenever lowDeckFactor is 0 —
-// see that function): 0.05 -> 57.5% (no change from the 57.5% baseline),
-// 0.1 -> 52.5% (worse), 0.2 -> 65.0% (the best point found), 0.25 -> 60.0%,
-// 0.35 -> 57.5% (back to baseline) — non-monotone, so 0.2 was kept rather
-// than assumed to be a floor on a still-improving curve. At 0.2, season 1
-// and 'both' both reproduced their exact pre-signal baselines bit-for-bit
-// (82.5%/33-40 and 90.0%/36-40, 90.9%/88.9% split) — this signal moves
-// season 2 without perturbing either.
-const DECK_CONSERVATION_WEIGHT = 0.2
-
 function deadWeightDismissCostPenalty(state: GameState): number {
   let penalty = 0
   for (const { pos, slot } of occupiedSlots(state.grid)) {
@@ -215,132 +203,10 @@ function deadWeightDismissCostPenalty(state: GameState): number {
   return penalty
 }
 
-// "Deck running low" detector, from public state only (state.toonDeck.length,
-// state.market.slots.length — both on-screen: the remaining-draws counter
-// and the visible market row). NOTE: this is `state.toonDeck` — the shared
-// draw pile that market refills consume from and that
-// `state.toonDeckDepleted` tracks — NOT `state.deck`, which is this round's
-// already-drawn 6-card flip deck (reshuffled from the grid at every
-// Cleanup) and has nothing to do with depletion; conflating the two was
-// this signal's first bug (it made lowDeckFactor nonzero from turn one in
-// both seasons, since a fresh game's `state.deck` is only 6 cards deep —
-// caught by the season 1 bench regressing before any weight was even large
-// enough to plausibly explain it). state.toonDeckDepleted
-// (phases.ts/market.ts's `refillMarket` `short` flag) fires the instant a
-// refill needs more cards than `state.toonDeck.length` has — i.e. the real
-// trigger is toon-deck size relative to how many cards ONE refill can
-// consume, not an absolute constant, so this is scaled by
-// `state.market.slots.length` rather than a fixed number (keeps this
-// identical across season 1/2's different market/deck sizes without ever
-// branching on season). A refill in the worst case (the whole market
-// bought/decayed out) needs up to `slots.length` cards, so "safe" is
-// defined as at least two full refills of runway
-// (LOW_DECK_MARKET_MULTIPLE = 2) still sitting in the toon deck; below
-// that, the factor ramps linearly to 1 as the toon deck empties, giving the
-// signal below room to bias the rollout's choice of WHICH card to
-// dismiss/hire before the deck is one bad refill from `toonDeckDepleted`,
-// not only once it's unavoidable.
-const LOW_DECK_MARKET_MULTIPLE = 2
-
-function lowDeckFactor(state: GameState): number {
-  const marketSize = state.market.slots.length || 1
-  const safeDeck = marketSize * LOW_DECK_MARKET_MULTIPLE
-  if (state.toonDeck.length >= safeDeck) return 0
-  return 1 - state.toonDeck.length / safeDeck
-}
-
-// Deck-conservation bias, scoped to fire ONLY once lowDeckFactor is nonzero
-// (0 the rest of the game, same additive-and-narrow shape as
-// effectSynergySignal/typeTagSynergyBonus above). Per the user's explicit
-// direction ("prioritize dismisses/hires that don't burn draws when the
-// deck is running low... rather than optimizing purely for this round's
-// fame") — the lever is WHICH card gets dismissed, not whether to dismiss at
-// all (every dismiss permanently shrinks the shared deck; that's the core
-// rule, see CLAUDE.md, not something to avoid).
-//
-// dismissedComposition credits state.dismissed for holding structurally
-// dead-weight cards (cardValue.ts's isDeadWeight — zero fame, no bonuses, no
-// effect), so that between two rollout branches that differ only in WHICH
-// card got dismissed, the one that spent its one-way trip to the dismissed
-// pile on a card already worth nothing scores higher.
-//
-// SWEPT: a symmetric version that also penalized dismissing a
-// non-dead-weight card (VALUABLE_DISMISS_PENALTY nonzero, matching
-// DEAD_WEIGHT_DISMISS_CREDIT) measured WORSE than a pure credit-only
-// version on the 40-seed season-2 bench (52.5%/57.5%/65.0% at penalty
-// weights 0.4/0/0 respectively, same DEAD_WEIGHT_DISMISS_CREDIT/overall-
-// weight otherwise) — penalizing a valuable dismissal discourages exactly
-// the sacrifice a low-deck game sometimes needs to make room for a strong
-// hire, which a pure "reward the good target when you do dismiss junk"
-// credit doesn't. Kept at 0.
-const DEAD_WEIGHT_DISMISS_CREDIT = 0.6
-const VALUABLE_DISMISS_PENALTY = 0
-// MEASURED AND DISABLED: a nonzero direct runway credit (tried at 0.05,
-// weighted against `state.deck` — the WRONG field at the time, see below)
-// unconditionally rewards ANY state with more cards left in the deck, which
-// doesn't distinguish "avoided a needless deck-consuming effect" from
-// "hasn't taken any action yet" — it made the easy-difficulty regression
-// test in ai.test.ts blow through its 15s budget (games stalling out at
-// maxSteps rather than converging), because hoarding the deck by not acting
-// scores exactly as well under this term as hoarding it by choosing a
-// better target. Left at 0 in favor of dismissedComposition alone, which
-// only fires ON a dismiss and only rewards target SELECTION, never
-// inaction.
-const DECK_RUNWAY_CREDIT_PER_CARD = 0
-
-function deckConservationSignal(state: GameState): number {
-  const factor = lowDeckFactor(state)
-  if (factor <= 0) return 0
-
-  let dismissedComposition = 0
-  for (const cardId of state.dismissed) {
-    const card = cards[cardId]
-    if (!card) continue
-    dismissedComposition += isDeadWeight(card) ? DEAD_WEIGHT_DISMISS_CREDIT : -VALUABLE_DISMISS_PENALTY
-  }
-  const deckRunway = state.toonDeck.length * DECK_RUNWAY_CREDIT_PER_CARD
-
-  return factor * (dismissedComposition + deckRunway)
-}
-
-export function scoreState(state: GameState): number {
-  const threshold = state.fameToTriggerEndgame || 1
-  const fameSignal = liveGridFame(state) / threshold
-  const spendableSignal = state.fame / threshold
-  const depletionPenalty = state.toonDeckDepleted ? 0.1 : 0
-  const effectSynergySignalValue = (effectSynergySignal(state) / threshold) * EFFECT_SYNERGY_WEIGHT
-  // DEAD_WEIGHT_DISCOUNT_WEIGHT is 0 (kept as documented, tested-and-disabled
-  // machinery above) — skip the grid scan entirely rather than compute a
-  // value that's unconditionally multiplied away. Measured as ~3% of total
-  // heuristicScore wall-clock across ~700k calls in a full game.
-  const deadWeightDismissCostPenaltyValue = DEAD_WEIGHT_DISCOUNT_WEIGHT === 0 ? 0 : (deadWeightDismissCostPenalty(state) / threshold) * DEAD_WEIGHT_DISCOUNT_WEIGHT
-  const deckConservationSignalValue = (deckConservationSignal(state) / threshold) * DECK_CONSERVATION_WEIGHT
-  return Math.max(
-    0,
-    0.75 * fameSignal +
-      0.25 * spendableSignal -
-      depletionPenalty +
-      effectSynergySignalValue -
-      deadWeightDismissCostPenaltyValue +
-      deckConservationSignalValue,
-  )
-}
-
-// Match-play variant: drops depletionPenalty and deckConservationSignal,
-// the two terms in scoreState that exist specifically to steer AWAY FROM
-// solo's deck-depletion LOSS condition (CLAUDE.md/memory: deck depletion is
-// solo-only — a match never ends that way, it ends by relative fame
-// standing at the Final Flip). In a competitive seat-vs-seat game,
-// "conserving" the shared toon deck while an opponent keeps hiring/dismissing
-// toward more fame is not caution, it's forfeiting tempo — bench-match.ts's
-// A/B (heuristicScore on vs off, both seats real search, fixed 150-sim
-// budget) measured plain scoreState losing 25%/75% to the pre-heuristic
-// uniform-random baseline on season 1 specifically, the season where the
-// smaller card pool between two players burns through the shared deck
-// fastest relative to fameToTriggerEndgame (i.e. triggers
-// deckConservationSignal's nonzero lowDeckFactor most often) — season 2 was
-// only marginally positive (57.5%). See matchAdapter.ts's own comment on
-// where this is wired in.
+// Solo once had its own bot with a sibling of this, plus terms for conserving
+// the toon deck. Those don't belong here: running out only loses in SOLO, and
+// in a match "conserving" the shared deck just forfeits tempo — it measured
+// 25%/75% against no heuristic at all (TUNING-DEAD-ENDS.md).
 export function matchScoreState(state: GameState): number {
   const threshold = state.fameToTriggerEndgame || 1
   const fameSignal = liveGridFame(state) / threshold

@@ -1,22 +1,41 @@
-// Public surface of the Monte Carlo AI. `core.ts` is transport-agnostic
-// (see its own header comment); this module wires it to solo's adapter for
-// the one concrete use that exists today. A multiplayer adapter (over
-// matchActions.ts's applyMatchAction) is a later addition — the core search
-// doesn't need to change to add one, only a second adapter alongside
-// soloAdapter.ts.
-import type { Action } from '../actions'
+// Public surface of the AI. Two bots live here:
+//   - the value network (valueNet.ts) plays every match it was trained for:
+//     scoreMatchWithNet below, gated by supportsValueNet.
+//   - the Monte Carlo search (core.ts, over matchAdapter.ts) covers the rest:
+//     Big Button matches.
+// Solo has no bot: it's one player against the deck running out.
 import type { MatchAction } from '../matchActions'
-import type { Match, GameState, PlayerId } from '../state'
-import { chooseBestAction, evaluateAction, evaluateCandidates, playAutomatically as playAutomaticallyCore } from './core'
-import type { AiOptions, AutoplayResult, ScoredAction } from './core'
-import { buildNewGameState, soloAdapter } from './soloAdapter'
+import { makeRng } from '../rng'
+import type { Match, PlayerId } from '../state'
+import { chooseBestAction, evaluateAction, evaluateCandidates } from './core'
+import type { AiOptions, ScoredAction } from './core'
 import { buildMatchAdapter, advanceToBotDecision } from './matchAdapter'
+import { loadWeights, scoreWithNet, seasonOf, supportsValueNet } from './valueNet'
+import type { NetOptions } from './valueNet'
 
-export type { AiOptions, AutoplayResult, ScoredAction }
-export { buildNewGameState }
+export type { AiOptions, ScoredAction }
+export { supportsValueNet }
 export type MatchDifficulty = 'easy' | 'normal' | 'hard' | 'extreme'
 
-// Interactive tuning, distinct from core.ts's batch-benchmark defaults
+// Every difficulty is the same network. Easier ones misjudge positions by a
+// random amount, which is also how Race for the Galaxy does it. Easy and
+// normal are set to play about as well as the Monte Carlo bot did at the same
+// level; hard sits between normal and full strength. Small steps matter here:
+// see VALUE-NET.md before changing these.
+export const NET_DIFFICULTY: Record<MatchDifficulty, Omit<NetOptions, 'rng'>> = {
+  easy: { noise: 0.55 },
+  normal: { noise: 0.35 },
+  hard: { noise: 0.15 },
+  extreme: { samples: 8 },
+}
+
+// `at` must already be at a real decision for the bot (prepareMatchDecision).
+export async function scoreMatchWithNet(at: Match, botSeatId: PlayerId, difficulty: MatchDifficulty): Promise<ScoredAction<MatchAction>[]> {
+  const weights = await loadWeights(seasonOf(at), at.players.length)
+  return scoreWithNet(weights, at, botSeatId, { rng: makeRng(Date.now() >>> 0), ...NET_DIFFICULTY[difficulty] })
+}
+
+// Interactive tuning for the Monte Carlo search, distinct from core.ts's batch-benchmark defaults
 // (DEFAULT_SIMULATIONS/DEFAULT_MAX_STEPS_PER_PLAYOUT/DEFAULT_MAX_WALL_CLOCK_MS
 // — ~150x150 over up to 5 minutes) — those were tuned against an offline
 // win-rate sweep, not a player waiting on a bot's turn at a live table. A
@@ -28,7 +47,7 @@ export const INTERACTIVE_MAX_WALL_CLOCK_MS: Record<MatchDifficulty, number> = {
   hard: 4000,
   extreme: 7000,
 }
-const INTERACTIVE_SIMULATIONS: Record<MatchDifficulty, number> = {
+export const INTERACTIVE_SIMULATIONS: Record<MatchDifficulty, number> = {
   easy: 12,
   normal: 40,
   hard: 90,
@@ -94,22 +113,4 @@ export function prepareMatchDecision(match: Match, botSeatId: PlayerId): { at: M
 export function evaluateMatchActionAt(at: Match, botSeatId: PlayerId, action: MatchAction, opts: MatchAiOptions = {}): number {
   const adapter = buildMatchAdapter(botSeatId)
   return evaluateAction(adapter, at, action, resolveMatchOpts(opts))
-}
-
-export function evaluateSoloAction(state: GameState, action: Action, opts: AiOptions = {}): number {
-  return evaluateAction(soloAdapter, state, action, opts)
-}
-
-export function evaluateSoloMarketCandidates(state: GameState, opts: AiOptions = {}): ScoredAction<Action>[] {
-  if (state.phase !== 'market') throw new Error('ai/index.ts: evaluateSoloMarketCandidates — state is not in the market phase')
-  return evaluateCandidates(soloAdapter, state, opts)
-}
-
-export function chooseBestSoloMarketAction(state: GameState, opts: AiOptions = {}): Action {
-  if (state.phase !== 'market') throw new Error('ai/index.ts: chooseBestSoloMarketAction — state is not in the market phase')
-  return chooseBestAction(soloAdapter, state, opts)
-}
-
-export function playSoloAutomatically(state: GameState, opts: AiOptions & { maxSteps?: number; maxWallClockMs?: number } = {}): AutoplayResult<GameState, Action> {
-  return playAutomaticallyCore(soloAdapter, state, opts)
 }

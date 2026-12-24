@@ -23,7 +23,6 @@
 import { describe, expect, test } from 'bun:test'
 import { applyGridResetCollect, applyMarketReset, canUseGridReset, canUseGridResetNow, canUseMarketReset } from './bigButton'
 import { applyAction, buildNewGameState } from './actions'
-import { playSoloAutomatically } from './ai/index'
 import { emptyGrid, occupiedSlots } from './grid'
 import {
   buildNewMatch,
@@ -972,24 +971,16 @@ describe('solo', () => {
   })
 })
 
-describe("the AI evaluator does not stall on the decision phase", () => {
-  // stepAutomatic returning a non-'ended' state unchanged is an INFINITE LOOP
-  // in playout, not a no-op: the loop only exits on 'ended' or a round counter
-  // a stalled phase never advances. Solo can no longer reach 'gridReset' at
-  // all any more — RESET: GRID moved onto the Market phase's own
-  // rolloutMarketAction/chooseBestMarketAction path (via 'useBigButton'),
-  // which the evaluator still declines to consider a candidate, so this now
-  // pins the INVERSE of the old assertion: a solo game with RESET: GRID in
-  // play should play to a stopping point and NEVER reach 'gridReset'.
-  test('a solo game plays itself to the end with RESET: GRID in play, and never reaches gridReset', () => {
-    const state = buildNewGameState(5, 'normal', 1, 'grid')
-    const result = playSoloAutomatically(state, { simulations: 2, maxStepsPerPlayout: 10, maxSteps: 60 })
-    // Reached a real stopping point rather than throwing or spinning...
-    expect(result.actionsTaken.length).toBeGreaterThan(0)
-    // ...and the phase never becomes 'gridReset' — teaching the AI to weigh a
-    // re-flip is new scope, so it never presses the button at all.
-    expect(result.actionsTaken.some((a) => a.kind === 'useBigButton')).toBe(false)
-    expect(result.state.phase).not.toBe('gridReset')
+describe('solo never opens the gridReset phase', () => {
+  // RESET: GRID in solo happens on your own Market turn, so the walked
+  // decision phase (Final Flip only) must never appear in a whole solo game.
+  test('a solo game with RESET: GRID in play runs to its end without it', () => {
+    let state = buildNewGameState(5, 'normal', 1, 'grid')
+    for (let step = 0; state.phase !== 'ended' && step < 500; step++) {
+      expect(state.phase).not.toBe('gridReset')
+      state = applyAction(state, { kind: state.phase === 'market' ? 'endMarket' : state.phase === 'cleanup' ? 'advanceCleanup' : 'flip' }).state
+    }
+    expect(state.phase).toBe('ended')
   })
 })
 

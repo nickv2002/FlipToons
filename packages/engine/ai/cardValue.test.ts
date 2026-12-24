@@ -6,8 +6,8 @@
 import { describe, expect, test } from 'bun:test'
 import type { Card } from '../cards/types'
 import { staticCardValue, isDeadWeight } from './cardValue'
-import { scoreState } from './heuristic'
-import { buildNewGameState } from './index'
+import { matchScoreState } from './heuristic'
+import { buildNewGameState } from '../actions'
 
 // Exactly the Mosquito's real shape (cards/season2.ts): 0 fame, no bonuses,
 // no effects of any kind.
@@ -77,7 +77,7 @@ describe('staticCardValue', () => {
   })
 })
 
-describe('scoreState with a real Mosquito-shaped card', () => {
+describe('matchScoreState with a real Mosquito-shaped card', () => {
   test('removing a real Mosquito (season 2 starting deck) from state.deck scores better than leaving it in, all else equal', () => {
     const base = buildNewGameState(1, 'easy', 2)
     expect(base.deck).toContain('mosquito')
@@ -90,6 +90,6 @@ describe('scoreState with a real Mosquito-shaped card', () => {
     // it — the dead-weight term is the credit that makes this true; before
     // this change the two states scored identically (fame-only signals
     // don't see state.deck contents at all).
-    expect(scoreState(withoutMosquito)).toBeGreaterThanOrEqual(scoreState(withMosquito))
+    expect(matchScoreState(withoutMosquito)).toBeGreaterThanOrEqual(matchScoreState(withMosquito))
   })
 })

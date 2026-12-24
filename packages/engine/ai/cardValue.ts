@@ -5,7 +5,7 @@
 import type { Card, CardId, Effect, PlaceEffect, PostMarketHook } from '../cards/types'
 
 // Tunable weights — kept small relative to liveGridFame's dominant signal in
-// heuristic.ts's scoreState (see that file's weighting comment).
+// heuristic.ts's matchScoreState (see that file's weighting comment).
 const DYNAMIC_FAME_ESTIMATE = 1.5 // flat estimate for fame.base === '=' (e.g. Cow) — real but unquantifiable upside
 const BONUS_UPSIDE_CREDIT = 0.5 // flat credit for having any conditional FameBonus
 
@@ -82,14 +82,14 @@ const staticValueCache = new Map<CardId, number>()
 // A rough, static "how good is this specific card" estimate — used to value
 // cards sitting in state.deck (future potential) that scoreGrid can't see
 // yet, since it only scores the live grid. NOT currently summed into
-// heuristic.ts's scoreState (see effectSynergyCredit below and that file's
+// heuristic.ts's matchScoreState (see effectSynergyCredit below and that file's
 // EFFECT_SYNERGY_WEIGHT comment) — folding a full fame-based per-card value
 // into a state-level deckPotential signal, even with zero generic effect
 // credit, measurably cost season 1/'both' relative to the pre-existing
 // 3-signal heuristic (see heuristic.ts's history comment). Kept exported and
 // tested because it's still a reasonable general "how good is this card"
 // estimate other call sites may want; it's just not part of the current
-// scoreState wiring.
+// matchScoreState wiring.
 export function staticCardValue(card: Card): number {
   const cached = staticValueCache.get(card.id)
   if (cached !== undefined) return cached
@@ -104,7 +104,7 @@ export function staticCardValue(card: Card): number {
   return value
 }
 
-// The narrow slice of the above that scoreState actually uses: ONLY the new
+// The narrow slice of the above that matchScoreState actually uses: ONLY the new
 // additive signals (gainFame-by-amount, auto-dismiss top-up) — deliberately
 // EXCLUDES fame.base/DYNAMIC_FAME_ESTIMATE/BONUS_UPSIDE_CREDIT. Those three
 // are nonzero for nearly every card in the game regardless of effect shape,
@@ -112,7 +112,7 @@ export function staticCardValue(card: Card): number {
 // than targeting the two things this pass is actually trying to improve
 // (typeTags synergy, auto-dismiss effects) — exactly the failure mode that
 // dragged season 1/'both' down. A card with none of the new signals
-// contributes exactly 0 here, leaving scoreState's decision for that card
+// contributes exactly 0 here, leaving matchScoreState's decision for that card
 // identical to the pre-existing heuristic.
 export function effectSynergyCredit(card: Card): number {
   return gainFameCredit(card.onHire) + gainFameCredit(card.onDismiss) + autoDismissCredit(card)

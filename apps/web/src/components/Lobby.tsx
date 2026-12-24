@@ -110,7 +110,7 @@ export function Lobby({ lobby, myPlayerId, connection, onStart, onLeave, onAddBo
             <button type="button" className="multiplayer-start__add-bot btn-pill" data-testid="add-bot" disabled={!canAddBot} onClick={() => onAddBot(DEFAULT_BOT_DIFFICULTY)}>
               + Add bot
             </button>
-            <BotPerfInfo bots={lobby.seats.filter((s) => s.isBot)} />
+            <BotPerfInfo bots={lobby.seats.filter((s) => s.isBot)} bigButton={lobby.bigButton !== null} />
           </span>
         </div>
       )}

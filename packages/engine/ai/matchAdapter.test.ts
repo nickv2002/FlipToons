@@ -93,7 +93,7 @@ describe('prepareMatchDecision', () => {
 })
 
 describe('matchReward — adversarial, seed-102-class check', () => {
-  // soloAdapter.ts's real bug (see its own reward() comment): a reward that
+  // the old solo bot's real bug (see its own reward() comment): a reward that
   // read the LIVE grid made repeatedly dismissing the bot's own grid look
   // like a winning move, because several fame bonuses read the dismissed
   // pile — the rollout looped dismissing forever on seed 102 instead of

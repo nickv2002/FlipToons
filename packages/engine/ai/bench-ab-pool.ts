@@ -1,6 +1,6 @@
 // Shared multi-season A/B pool runner for the three bot-vs-bot benches
 // (bench-match.ts, bench-opponent-policy.ts, bench-rollout-tuning.ts).
-// Mirrors bench.ts's own multi-season pattern (comma-separated seasons, ONE
+// Takes several seasons at once (comma-separated seasons, ONE
 // shared task queue, ONE worker pool sized to the machine regardless of how
 // many seasons are requested) — running seasons as SEPARATE processes each
 // spins up its own pool, so two seasons side by side can oversubscribe the

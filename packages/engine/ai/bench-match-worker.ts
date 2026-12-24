@@ -74,7 +74,7 @@ function runGame(task: BenchMatchTask): BenchMatchResult {
 
 // tsconfig here has no "webworker" lib (the engine package stays lib:
 // ESNext-only), so the worker globals are declared locally rather than
-// pulling in DOM/webworker types repo-wide — mirrors bench-worker.ts.
+// pulling in DOM/webworker types repo-wide.
 declare const self: {
   onmessage: ((event: { data: BenchMatchTask }) => void) | null
   postMessage: (data: BenchMatchResult) => void

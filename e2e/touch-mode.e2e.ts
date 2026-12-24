@@ -19,6 +19,10 @@ async function startSolo(page: Page): Promise<void> {
   await page.goto('/')
   await page.getByTestId('mode-solo').click()
   await page.getByTestId('season-1').click()
+  // Fixed deal with 6 fame. A random one leaves too little to dismiss some
+  // starting cards about a quarter of the time, and the sheet then rightly
+  // offers no action.
+  await page.getByLabel('Seed').fill('1')
   await page.getByRole('button', { name: 'Start Game' }).click()
   await expect(page.getByRole('button', { name: 'End Market phase' })).toBeVisible()
 }

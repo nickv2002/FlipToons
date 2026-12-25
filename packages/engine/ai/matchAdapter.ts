@@ -68,7 +68,7 @@ function selectionsFor(choice: PendingChoice): (DismissTarget | HireFromDismisse
 // Candidates for the bot's own Market turn — hire, dismiss, endTurn, both Big
 // Button resets, and whatever pending prompt has already paused this seat's
 // turn (a post-Market choice or a Pig deck placement). matchActions.ts's
-// assertTurn/assertNoPendingDeckPlacement mean at most one of these prompt
+// assertTurn/assertNothingOwed mean at most one of these prompt
 // branches is ever live at once.
 function marketDecisionCandidates(match: Match, botSeatId: PlayerId): MatchAction[] {
   const index = playerIndex(match, botSeatId)

@@ -250,7 +250,7 @@ export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch,
             // disabled the Leave button and the deck/dismissed overlays —
             // leaving a table whose active player had dropped with no way out
             // but closing the tab.
-            controlsDisabled={!isMyTurn || me.pendingDeckPlacement !== null}
+            controlsDisabled={!isMyTurn || me.pendingDeckPlacement !== null || me.pendingOnHireChoice !== null}
             isOwn
             isActive={isMyTurn}
             touchMode={touchMode}

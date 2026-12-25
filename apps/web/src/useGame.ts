@@ -129,7 +129,7 @@ export function useGame() {
     // renders a prompt for it) — dispatching 'endMarket' again here would
     // just re-hit the same pause every render, an infinite loop, since phase
     // stays 'market' and hasAnyLegalMarketAction is already false while paused.
-    if (state?.phase === 'market' && !state.pendingPostMarketChoice && !hasAnyLegalMarketAction(state)) {
+    if (state?.phase === 'market' && !state.pendingPostMarketChoice && !state.pendingOnHireChoice && !hasAnyLegalMarketAction(state)) {
       dispatch({ kind: 'endMarket' })
     }
   }, [state, dispatch])

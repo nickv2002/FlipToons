@@ -594,6 +594,76 @@ describe('RESET: GRID (in-round)', () => {
 // RESET: GRID during the Final Flip
 // ---------------------------------------------------------------------------
 
+// The re-flip can stack a toon-deck card under a Snake, like any Flip. Its
+// When-Hired ability used to sit in the queue until the NEXT round, by which
+// time a Pig was gone from the grid and the whole match threw.
+describe('RESET: GRID reveals a card with a When-Hired ability', () => {
+  const others = ['bee', 'bee', 'bee', 'bee', 'bee', 'bee'] as CardId[]
+
+  // The shuffle decides whether the Snake comes up with a card left to
+  // dismiss, so try seat streams until it stacks the toon deck's top card.
+  function resetInto(top: string): { before: Match; after: Match; playerId: string; i: number } {
+    const { match, playerId } = inMarketPhase(23, 'grid')
+    const i = playerIndex(match, playerId)
+    for (let rng = 1; rng < 200; rng++) {
+      const before: Match = {
+        ...match,
+        shared: { ...match.shared, toonDeck: [top as CardId, ...match.shared.toonDeck.filter((id) => id !== top)] },
+        players: match.players.map((p, j) => (j === i ? { ...p, rng, fame: 20, grid: emptyGrid(), deck: ['snake' as CardId, ...others] } : p)),
+      }
+      const after = applyMatchAction(before, playerId, { kind: 'useBigButton' }).match
+      if (after.shared.toonDeck.length < before.shared.toonDeck.length) return { before, after, playerId, i }
+    }
+    throw new Error('no stream stacked the card')
+  }
+
+  test('a Pig asks for its deck straight away, and the match carries on', () => {
+    const { after, playerId, i } = resetInto('pig')
+    expect(after.players[i]!.pendingDeckPlacement).toEqual({ cardId: 'pig', source: 'flip' })
+    expect(after.players[i]!.pendingOnHireCardIds).toEqual([])
+    const placed = applyMatchAction(after, playerId, { kind: 'resolveDeckPlacement', target: { kind: 'toonDeck' } }).match
+    expect(placed.shared.toonDeck).toContain('pig')
+    expect(placed.turnOrder[placed.activePlayerIndex]).toBe(playerId)
+  })
+
+  test('a Peacock pays out this round, on top of the actions already dealt', () => {
+    const { after, i } = resetInto('peacock')
+    expect(after.players[i]!.actionsRemaining).toBe(3)
+    expect(after.players[i]!.pendingOnHireCardIds).toEqual([])
+  })
+
+  test('a Panther holds the turn until it is answered, then hands it back unchanged', () => {
+    const { after, playerId, i } = resetInto('panther')
+    const pending = after.players[i]!.pendingOnHireChoice!
+    expect(pending.cardId).toBe('panther')
+    expect(after.shared.phase).toBe('market')
+    for (const kind of ['endTurn', 'useBigButton'] as const) expect(() => applyMatchAction(after, playerId, { kind })).toThrow(/Resolve Panther/)
+
+    const done = applyMatchAction(after, playerId, { kind: 'resolvePendingOnHireChoice', selection: pending.choice.options[0] as never }).match
+    expect(done.players[i]!.pendingOnHireChoice).toBeNull()
+    expect(done.players[i]!.actionsRemaining).toBe(after.players[i]!.actionsRemaining)
+    expect(done.activePlayerIndex).toBe(after.activePlayerIndex)
+    expect(done.shared.phase).toBe('market')
+  })
+
+  test('solo: a Panther pauses the Market phase the same way', () => {
+    const start = applyAction(buildNewGameState(5, 'normal', 'both', 'grid'), { kind: 'flip' }).state
+    for (let rng = 1; rng < 200; rng++) {
+      const staged = { ...start, rng, fame: 5, fameToTriggerEndgame: 999, grid: emptyGrid(), deck: ['snake' as CardId, ...others], toonDeck: ['panther' as CardId, ...start.toonDeck] }
+      const { state } = applyAction(staged, { kind: 'useBigButton' })
+      if (!state.pendingOnHireChoice) continue
+      expect(state.phase).toBe('market')
+      expect(applyAction(state, { kind: 'endMarket' }).state).toEqual(state)
+      const done = applyAction(state, { kind: 'resolvePendingOnHireChoice', selection: state.pendingOnHireChoice.choice.options[0] as never }).state
+      expect(done.pendingOnHireChoice).toBeNull()
+      expect(done.phase).toBe('market')
+      expect(done.actionsRemaining).toBe(state.actionsRemaining)
+      return
+    }
+    throw new Error('no stream stacked the Panther')
+  })
+})
+
 describe('the Final Flip pauses for the Big Button', () => {
   function atFinalFlip(seed = 41): Match {
     const base = buildNewMatch(seed, 3, 1, { fameToTriggerEndgame: 999, bigButton: 'grid' })

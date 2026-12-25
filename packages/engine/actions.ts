@@ -16,6 +16,7 @@ import {
   hire,
   listDismissEntries,
   rescoreAfterGridReset,
+  resolveFlippedOnHires,
   resolvePendingOnHireChoice,
   resolvePostMarketChoice,
   runCheckFame,
@@ -330,6 +331,13 @@ function applyActionRaw(state: GameState, action: Action): ApplyResult {
     return { state: next, logLines, debugLines }
   }
 
+  // Raised mid-Market by a RESET: GRID re-flip (phases.ts's
+  // resolveFlippedOnHires); owed before anything else.
+  if (state.pendingOnHireChoice && ['hire', 'dismiss', 'endMarket', 'useBigButton'].includes(action.kind)) {
+    say(`Can't do that: resolve ${cards[state.pendingOnHireChoice.cardId].name} first.`)
+    return { state, logLines, debugLines }
+  }
+
   if (action.kind === 'hire') {
     const cardId = state.market.slots[action.slotIndex]
     const price = action.slotIndex >= 0 && action.slotIndex < state.market.prices.length ? hireCost(state.market, action.slotIndex) : undefined
@@ -461,6 +469,8 @@ function applyActionRaw(state: GameState, action: Action): ApplyResult {
     let next = runFlip({ ...applyGridResetCollect(state), phase: 'flip' }, logLines, debugLines)
     next = { ...rescoreAfterGridReset({ ...next, phase: 'checkFame' }), phase: 'market' }
     if (next.lastCheckFame) say(formatBreakdown(next.lastCheckFame))
+    next = resolveFlippedOnHires(next)
+    if (next.pendingOnHireChoice) return { state: next, logLines, debugLines }
     // A re-flip can produce a guaranteed-loss round (the toon deck a Snake
     // drew from during this re-flip may not leave enough for the end-of-
     // round decay), so route through the same short circuit every other

@@ -280,6 +280,15 @@ function drainPendingOnHireCards(state: GameState): GameState {
   return { ...next, pendingOnHireCardIds: [] }
 }
 
+// The same queue after an in-round RESET: GRID, whose re-flip can stack a card
+// under a Snake just like the round's own Flip. There is no postFameHooks left
+// to drain it this round, and leaving it for the next one resolves the ability
+// a round late, on a card that may be gone by then (the Pig threw). A choice
+// pauses here with `phase` still 'market'.
+export function resolveFlippedOnHires(state: GameState): GameState {
+  return drainPendingOnHireCards(state)
+}
+
 // The shared "open the Market phase" rewrite both runPostFameHooks and
 // resolvePostFameChoice perform once postFameHooks/pendingOnHireCardIds have
 // fully drained with no pause — actionsRemaining dealt out, pendingOnHireChoice
@@ -440,6 +449,8 @@ export function resolvePendingOnHireChoice(
 
   const drained = drainPendingOnHireCards(applied)
   if (drained.pendingOnHireChoice) return drained
+  // Already open when an in-round RESET: GRID raised this (resolveFlippedOnHires).
+  if (drained.phase === 'market') return drained
   return openMarketAfterPostFameHooks(drained)
 }
 

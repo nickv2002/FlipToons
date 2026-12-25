@@ -27,6 +27,7 @@ import {
   hire,
   resumePostMarketHooks,
   rescoreAfterGridReset,
+  resolveFlippedOnHires,
   runCheckFame,
   runFlip,
   runMarketDecay,
@@ -410,6 +411,7 @@ export function matchApplyGridReset(match: Match, playerId: PlayerId, logLines?:
   let next = withPlayer(match, i, (view) => applyGridResetCollect(view))
   next = flipSeats(next, [i], logLines, debugLines)
   next = rescoreSeat(next, i)
+  next = withPlayer(next, i, (view) => resolveFlippedOnHires(view))
 
   const lowestAfter = strictlyLowestScorerIndex(next)
   if (lowestBefore !== lowestAfter && logLines) {
@@ -510,12 +512,15 @@ export function matchResolvePendingOnHireChoice(
     throw new Error(`match.ts: matchResolvePendingOnHireChoice — ${playerId} has no pending on-hire choice`)
   }
   const resolved = withPlayer(match, index, (view) => {
-    const done = resolvePendingOnHireChoice({ ...view, phase: 'postFameHooks' }, selection)
+    const done = resolvePendingOnHireChoice(view, selection)
     // Same reasoning as matchResolvePostFameChoice: resolvePendingOnHireChoice
     // opens the Market phase for a solo game; at N seats that transition
     // belongs to openMarketPhaseIfReady below.
     return { ...done, phase: view.phase }
   })
+  // Raised by an in-round RESET: GRID, the Market phase is already open and
+  // it's still this seat's turn.
+  if (match.shared.phase === 'market') return resolved
   return openMarketPhaseIfReady(resolved)
 }
 

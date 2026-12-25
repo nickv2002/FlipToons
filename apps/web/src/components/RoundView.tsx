@@ -179,6 +179,8 @@ export function RoundView({
   // comment), since endMarketPhase can pause mid-sequence outside any
   // hire/dismiss action and must survive a page reload.
   const alligatorChoice = state.pendingPostMarketChoice
+  // At a table MatchView draws this prompt itself, in every phase.
+  const onHireChoice = myPlayerId === undefined ? state.pendingOnHireChoice : null
   function resolveAlligatorChoice(selection: EffectChoiceSelection) {
     if (!alligatorChoice || selection === 'skip') return
     const target = selection as { pos: GridPos; index: number }
@@ -242,15 +244,14 @@ export function RoundView({
           GridResetRisk showing what pressing it gives up. */}
       {/* A Snake-stacked card's own onHire choice (Panther's mandatory
           dismissChosenGridCard, Raccoon's optional hireFromDismissed — see
-          state.ts's PendingOnHireChoice) pauses BEFORE the Market phase
-          opens: unlike every prompt below, `state.phase` is still
-          'postFameHooks' here, not 'market' — advanceThroughPassthroughPhases
-          (actions.ts) stops the auto-cascade right at this pause. */}
-      {state.phase === 'postFameHooks' && state.pendingOnHireChoice && (
+          state.ts's PendingOnHireChoice) usually pauses BEFORE the Market
+          phase opens, with `state.phase` still 'postFameHooks'. After a
+          RESET: GRID re-flip it comes up mid-Market instead. */}
+      {onHireChoice && (
         <fieldset className="round-view__controls" disabled={controlsDisabled}>
           <EffectChoicePrompt
-            cardName={cards[state.pendingOnHireChoice.cardId].name}
-            choice={state.pendingOnHireChoice.choice}
+            cardName={cards[onHireChoice.cardId].name}
+            choice={onHireChoice.choice}
             cards={cards}
             fame={state.fame}
             market={state.market.slots}
@@ -270,7 +271,7 @@ export function RoundView({
           />
         </fieldset>
       )}
-      {state.phase === 'market' && !alligatorChoice && !pending && hireWarning && (
+      {state.phase === 'market' && !onHireChoice && !alligatorChoice && !pending && hireWarning && (
         <fieldset className="round-view__controls" disabled={controlsDisabled}>
           <div className="hire-warning">
             <p className="hire-warning__prompt">
@@ -305,7 +306,7 @@ export function RoundView({
       {/* Deliberately REPLACES the board+market block rather than rendering
           beside it: a live market next to a pending mandatory choice would let
           a player hire into a guaranteed engine rejection. */}
-      {state.phase === 'market' && !alligatorChoice && !pending && (
+      {state.phase === 'market' && !onHireChoice && !alligatorChoice && !pending && (
         <div className="round-view__phase round-view__phase--market">
           {/* The chips in BoardPane's own heading (deck, dismissed pile, Big
               Button state) sit OUTSIDE this fieldset on purpose — looking at

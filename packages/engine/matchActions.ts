@@ -141,8 +141,12 @@ function assertTurn(match: Match, playerId: PlayerId, what: string): void {
 // again and the card is stranded outside the game permanently.
 // afterMarketAction already declines to AUTO-close the turn for this reason;
 // this covers the paths a player drives explicitly.
-function assertNoPendingDeckPlacement(match: Match, playerId: PlayerId, what: string): void {
-  const pending = match.players[playerIndex(match, playerId)].pendingDeckPlacement
+//
+// Likewise an ability revealed by an in-round RESET: GRID, which is owed
+// before anything else on the turn.
+function assertNothingOwed(match: Match, playerId: PlayerId, what: string): void {
+  const { pendingDeckPlacement: pending, pendingOnHireChoice } = match.players[playerIndex(match, playerId)]
+  if (pendingOnHireChoice) throw new IllegalActionError(`Resolve ${cards[pendingOnHireChoice.cardId].name} before ${what}.`)
   if (!pending) return
   throw new IllegalActionError(`Place ${cards[pending.cardId].name} in a deck before ${what}.`)
 }
@@ -221,12 +225,13 @@ export function applyMatchAction(match: Match, playerId: PlayerId, action: Match
       } else {
         say(`${card.name}: resolved its When-Hired ability.`)
       }
+      if (next.shared.phase === 'market' && match.shared.phase === 'market') return afterMarketAction(next, playerId, logLines, debugLines, say)
       return { match: next, logLines, debugLines }
     }
 
     case 'hire': {
       assertTurn(match, playerId, 'hire')
-      assertNoPendingDeckPlacement(match, playerId, 'taking another action')
+      assertNothingOwed(match, playerId, 'taking another action')
       const cardId = match.shared.market.slots[action.slotIndex]
       const price =
         action.slotIndex >= 0 && action.slotIndex < match.shared.market.prices.length
@@ -248,7 +253,7 @@ export function applyMatchAction(match: Match, playerId: PlayerId, action: Match
 
     case 'dismiss': {
       assertTurn(match, playerId, 'dismiss')
-      assertNoPendingDeckPlacement(match, playerId, 'taking another action')
+      assertNothingOwed(match, playerId, 'taking another action')
       const view = viewOf(match, playerIndex(match, playerId))
       const slot = getSlot(view.grid, action.pos)
       const cardId = slot?.cards[action.index]
@@ -292,7 +297,7 @@ export function applyMatchAction(match: Match, playerId: PlayerId, action: Match
 
     case 'useBigButton': {
       assertTurn(match, playerId, 'use your Big Button')
-      assertNoPendingDeckPlacement(match, playerId, 'taking another action')
+      assertNothingOwed(match, playerId, 'taking another action')
       const index = playerIndex(match, playerId)
       const view = viewOf(match, index)
 
@@ -375,7 +380,7 @@ export function applyMatchAction(match: Match, playerId: PlayerId, action: Match
 
     case 'endTurn': {
       assertTurn(match, playerId, 'end your turn')
-      assertNoPendingDeckPlacement(match, playerId, 'ending your turn')
+      assertNothingOwed(match, playerId, 'ending your turn')
       say('ended their turn.')
       const next = endTurnWithDecayLog(match, playerId, say)
       return afterTurnBoundary(next, logLines, debugLines)
@@ -467,7 +472,7 @@ function afterMarketAction(
   const me = match.players[index]
   // A Pig still owing a destination deck holds the turn open — ending it here
   // would strand the card outside every zone in the game.
-  if (me.pendingDeckPlacement) return { match, logLines, debugLines }
+  if (me.pendingDeckPlacement || me.pendingOnHireChoice) return { match, logLines, debugLines }
   if (
     match.shared.phase === 'market' &&
     !me.pendingPostMarketChoice &&

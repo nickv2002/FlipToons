@@ -567,6 +567,35 @@ describe('the turn-timeout alarm', () => {
     expect(state.logLines.some((l) => l.text.includes('was skipped'))).toBe(true)
   })
 
+  // A When-Hired choice revealed by a flip (Snake over Panther) blocks the
+  // whole table like a Skunk does, but used to arm no alarm at all.
+  test('a disconnected seat that owes a When-Hired choice has it answered for them', async () => {
+    const pair = await seatedPair()
+    await startGame(pair)
+    opened.push(pair.host)
+    const stub = ROOMS.getByName(pair.roomCode)
+    await runInDO(stub, (instance: any) => {
+      const match = instance.room.match
+      const guest = match.players.find((p: any) => p.playerId === pair.guestSeat.playerId)
+      for (const p of match.players) p.pendingPostFameChoice = null
+      match.shared.phase = 'postFameHooks'
+      const target = { pos: { section: 'base', row: 0, col: 0 }, index: 0, cardId: guest.grid.base[0][0].cards[0] }
+      guest.pendingOnHireChoice = { cardId: 'panther', choice: { kind: 'dismissChosenGridCard', mandatory: true, cost: 0, options: [target] } }
+    })
+    pair.guest.close()
+    await new Promise((r) => setTimeout(r, 50))
+    await runInDO(stub, (instance: any) => {
+      expect(instance.room.turnTimeoutDeadline).toBeDefined()
+      instance.room.turnTimeoutDeadline = Date.now() - 1
+    })
+    expect(await runAlarm(stub)).toBe(true)
+    await runInDO(stub, (instance: any) => {
+      const guest = instance.room.match.players.find((p: any) => p.playerId === pair.guestSeat.playerId)
+      expect(guest.pendingOnHireChoice).toBeNull()
+      expect(instance.room.match.shared.phase).not.toBe('postFameHooks')
+    })
+  })
+
   test('a reconnect before the alarm fires means nothing gets skipped', async () => {
     const pair = await seatedPair()
     opened.push(pair.host)

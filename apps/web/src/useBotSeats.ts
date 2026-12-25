@@ -63,8 +63,10 @@ const MAX_DECISION_RECORDS = 500
 const MIN_THINK_MS = 700
 
 // A failed decision (a dropped download, the worker script itself not loading)
-// is tried again on a fresh worker before the table is told the bot is stuck.
-const MAX_ATTEMPTS = 3
+// is tried again on a fresh worker before the table is told the bot is stuck,
+// after 1, 2 and 4 seconds. Files can be missing for a few seconds right after
+// a deploy.
+const MAX_ATTEMPTS = 4
 const RETRY_DELAY_MS = 1000
 
 // `whenShown` holds a finished decision until the table has seen the move
@@ -130,7 +132,7 @@ export function useBotSeats(match: MatchClient, bots: BotSeat[], whenShown: (cal
         moveTimer = setTimeout(() => {
           inFlightRef.current = false
           setAttempt((n) => n + 1)
-        }, RETRY_DELAY_MS)
+        }, RETRY_DELAY_MS * 2 ** (failuresRef.current - 1))
         return
       }
       failuresRef.current = 0

@@ -54,10 +54,8 @@ function FlyingCard({ flight, onDone }: { flight: Flight; onDone: (id: number) =
     if (label.current) {
       const width = label.current.offsetWidth
       const viewWidth = document.documentElement.clientWidth
-      // Above the card, unless the card is up against the header.
-      const below = Math.min(from.y, to.y) - size.height / 2 < 90
       const gap = 18
-      const offset = (scale: number) => (below ? 1 : -1) * ((size.height * scale) / 2 + gap)
+      const offset = (scale: number) => (flight.labelBelow ? 1 : -1) * ((size.height * scale) / 2 + gap)
       const at = (x: number, scale: number) => `translate(-50%, -50%) translate(${labelShift(x, width, viewWidth)}px, ${offset(scale)}px)`
       running.push(
         label.current.animate(

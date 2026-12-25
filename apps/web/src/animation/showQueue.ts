@@ -39,14 +39,20 @@ export class ShowQueue<T> {
     if (this.phase === 'idle') this.advance()
   }
 
-  // Straight to a state, dropping everything in between.
-  jump(next: T | null): void {
+  // Straight to a state, dropping everything in between. `rest` is how long
+  // to wait before the next one, for a state that takes a moment to appear.
+  jump(next: T | null, rest = 0): void {
     clearTimeout(this.timer)
     this.waiting = []
     this.phase = 'idle'
     this.shown = next
     if (next !== null) this.hooks.show(next)
-    this.settle()
+    if (rest > 0) {
+      this.phase = 'after'
+      this.timer = setTimeout(() => this.advance(), rest)
+    } else {
+      this.settle()
+    }
   }
 
   // Runs `callback` once nothing is playing or waiting. Returns a cancel.

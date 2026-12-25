@@ -17,6 +17,8 @@ export type Flight = {
   size: { width: number; height: number }
   from: Point
   to: Point & { offScreen: boolean }
+  // No room for it above the card without covering the header.
+  labelBelow: boolean
   // Final size, as a fraction of the card's own.
   endScale: number
   timing: FlightTiming
@@ -81,6 +83,8 @@ export function labelOf(move: Move, me: string | null, nameOf: (playerId: string
   }
 }
 
+const LABEL_SPACE = 32
+
 let nextFlightId = 1
 
 export function buildFlight(move: Move, timing: FlightTiming, label: string | null): Flight | null {
@@ -95,13 +99,15 @@ export function buildFlight(move: Move, timing: FlightTiming, label: string | nu
   const from: Rect = { left: box.left + (box.width - size.width) / 2, top: box.top, ...size }
   const goal = target.getBoundingClientRect()
   const to = endPoint(goal, view)
+  const start = startPoint(from, view)
   return {
     id: nextFlightId++,
     cardId: move.cardId,
     label,
     size,
-    from: startPoint(from, view),
+    from: start,
     to,
+    labelBelow: Math.min(start.y, to.y) - size.height / 2 - LABEL_SPACE < view.topInset,
     endScale: to.offScreen ? 0.6 : Math.max(0.16, Math.min(0.5, (goal.height * 1.3) / size.height)),
     timing,
   }
@@ -114,13 +120,20 @@ export function vacate(move: Move, delay: number): Animation | undefined {
 }
 
 export function fadeOutMarket(slots: number[], duration: number): (Animation | undefined)[] {
-  return slots.map((i) => marketCard(i)?.animate([{ opacity: 1 }, { opacity: 0 }], { duration, fill: 'forwards', easing: 'ease-in' }))
+  return slots.map((i) => marketCard(i)?.animate([{ opacity: 0, offset: 1 }], { duration, fill: 'forwards', easing: 'ease-in' }))
 }
 
-export function measureMarket(): Map<number, DOMRect> {
-  const rects = new Map<number, DOMRect>()
-  for (const el of document.querySelectorAll<HTMLElement>('[data-anim-market]')) rects.set(Number(el.dataset.animMarket), el.getBoundingClientRect())
-  return rects
+// Where each market slot sits within the market, which a new deal can move
+// down the page.
+export function measureMarket(): Map<number, Point> {
+  const slots = new Map<number, Point>()
+  const origin = find('.market')?.getBoundingClientRect()
+  if (!origin) return slots
+  for (const el of document.querySelectorAll<HTMLElement>('[data-anim-market]')) {
+    const { left, top } = el.getBoundingClientRect()
+    slots.set(Number(el.dataset.animMarket), { x: left - origin.left, y: top - origin.top })
+  }
+  return slots
 }
 
 function pulse(el: HTMLElement | null, delay: number): void {
@@ -129,7 +142,7 @@ function pulse(el: HTMLElement | null, delay: number): void {
 
 // Runs right after the new state is on the page. `before` is where the market
 // slots were just before, `landed` how long ago the flights started.
-export function playArrival(diff: TableDiff, plan: Plan, marketBefore: Map<number, DOMRect>, landed: number): void {
+export function playArrival(diff: TableDiff, plan: Plan, marketBefore: Map<number, Point>, landed: number): void {
   diff.moves.forEach((move, i) => {
     const { delay, lift, travel } = plan.flights[i]
     pulse(targetOf(move), Math.max(0, delay + lift + travel - landed))
@@ -141,17 +154,12 @@ export function playArrival(diff: TableDiff, plan: Plan, marketBefore: Map<numbe
     const was = marketBefore.get(from)
     const is = after.get(to)
     if (!was || !is) continue
-    marketCard(to)?.animate([{ transform: `translate(${was.left - is.left}px, 0)` }, { transform: 'none' }], { duration: plan.arrive, easing: EASE })
+    marketCard(to)?.animate([{ transform: `translate(${was.x - is.x}px, ${was.y - is.y}px)` }, { transform: 'none' }], { duration: plan.arrive, easing: EASE })
   }
   for (const i of diff.marketNew) {
     const card = marketCard(i)
-    card?.animate(
-      [
-        { transform: 'translateY(-16px)', opacity: 0 },
-        { transform: 'none', opacity: 1 },
-      ],
-      { duration: plan.arrive, easing: 'ease-out', fill: 'backwards' },
-    )
+    // No end frame: a card you can't afford settles at its own dimmed look.
+    card?.animate([{ transform: 'translateY(-16px)', opacity: 0, offset: 0 }], { duration: plan.arrive, easing: 'ease-out' })
     // Outlasts the arrival, so it can still be spotted after a "Your turn" card.
     const ring = getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim()
     card?.animate([{ boxShadow: `0 0 0 2px ${ring}` }, { boxShadow: `0 0 0 2px ${ring}`, offset: 0.6 }, { boxShadow: '0 0 0 2px transparent' }], { duration: plan.arrive * 4 })
@@ -161,10 +169,7 @@ export function playArrival(diff: TableDiff, plan: Plan, marketBefore: Map<numbe
     const slots = document.querySelectorAll<HTMLElement>(`${board(playerId)} [data-anim-card]`)
     slots.forEach((el, i) =>
       el.animate(
-        [
-          { transform: 'rotateY(90deg)', opacity: 0 },
-          { transform: 'none', opacity: 1 },
-        ],
+        [{ transform: 'rotateY(90deg)', opacity: 0, offset: 0 }],
         { delay: (i * plan.after) / (slots.length + 2), duration: (plan.after * 2) / (slots.length + 2), easing: 'ease-out', fill: 'backwards' },
       ),
     )

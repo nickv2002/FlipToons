@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { cardsById } from '../../../../packages/engine/setup'
 import { deckPlacementTargets, gridResetDecider, matchRoundFame } from '../../../../packages/engine/match'
 import { viewOf } from '../../../../packages/engine/state'
@@ -6,6 +6,7 @@ import type { Match } from '../../../../packages/engine/state'
 import type { MatchAction } from '../../../../packages/engine/matchActions'
 import type { Action } from '../../../../packages/engine/actions'
 import type { LobbyState } from '../../../worker/protocol'
+import { useFreshDeal } from '../dealAnimation'
 import { BoardPane } from './BoardPane'
 import { CardListOverlay, sortedForDisplay } from './CardListOverlay'
 import { ConfettiBurst } from './ConfettiBurst'
@@ -98,11 +99,7 @@ export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch,
   // boards NOT rendered through RoundView here: opponent boards, and this
   // player's own board when it falls back to the read-only BoardPane outside
   // Market phase.
-  const animatedRoundRef = useRef<number | null>(null)
-  const isFreshDeal = animatedRoundRef.current !== match.shared.round
-  useEffect(() => {
-    animatedRoundRef.current = match.shared.round
-  }, [match.shared.round])
+  const isFreshDeal = useFreshDeal(match.shared.round)
 
   // One overlay, keyed by whichever player's deck or dismissed pile was
   // opened — covers your own board's non-market fallback and every opponent

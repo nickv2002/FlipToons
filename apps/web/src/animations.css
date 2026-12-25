@@ -154,3 +154,11 @@
     top: 100%;
   }
 }
+
+/* ---------- Opponent headings ---------- */
+
+/* On their own line always: beside the name, "their turn" pushed them around
+   just as a card was landing on one. */
+.opponents .round-view__chips {
+  flex-basis: 100%;
+}

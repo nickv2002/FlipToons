@@ -46,6 +46,11 @@ export function showsAtOnce(diff: TableDiff, activeId: string, me: string | null
   return diff.moves.length > 0 ? diff.moves.every((m) => m.playerId === me) : activeId === me
 }
 
+// Six slots, plus any rows a relocated card added above them.
+export function dealTime(timing: Timing, gridRows: number): number {
+  return (gridRows * 3 - 1) * timing.dealStagger + timing.dealFlip
+}
+
 export function planStep(diff: TableDiff, timing: Timing, opts: { atOnce: boolean; me: string | null; backlog: number; gridRows: number }): Plan {
   const p = pace(opts.backlog)
   let delay = 0
@@ -59,7 +64,7 @@ export function planStep(diff: TableDiff, timing: Timing, opts: { atOnce: boolea
   const leave = timing.leave * p
   const arrive = timing.arrive * p
   const marketChanged = diff.marketNew.length > 0 || diff.marketShifted.length > 0
-  const deal = diff.boundary || diff.regridded.length > 0 ? ((opts.gridRows * 3 - 1) * timing.dealStagger + timing.dealFlip) * p : 0
+  const deal = diff.boundary || diff.regridded.length > 0 ? dealTime(timing, opts.gridRows) * p : 0
   const settle = Math.max(marketChanged ? arrive : 0, deal) + timing.beat * p
   const before = Math.max(flown, diff.marketLeft.length > 0 ? leave : 0)
   return opts.atOnce ? { flights, leave, arrive, before: 0, after: Math.max(flown, settle) } : { flights, leave, arrive, before, after: settle }

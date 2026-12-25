@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { planStep, showsAtOnce, TIMINGS } from './plan'
-import type { AnimationSpeed, Plan } from './plan'
+import { dealTime, planStep, showsAtOnce, TIMINGS } from './plan'
+import type { AnimationSpeed, Plan, Timing } from './plan'
 import { ShowQueue } from './showQueue'
 import { buildFlight, fadeOutMarket, labelOf, measureMarket, playArrival, vacate } from './stage'
 import type { Flight } from './stage'
@@ -27,6 +27,9 @@ export type Presentation<T> = {
   whenIdle: (callback: () => void) => () => void
 }
 
+const timingFor = (speed: AnimationSpeed): Timing => TIMINGS[speed === 'fast' ? 'fast' : 'slow']
+const gridRows = (table: Table) => 2 + Math.max(...table.players.map((p) => p.grid.extraRows.length))
+
 export function usePresentation<T>(live: T | null, options: PresentationOptions<T>): Presentation<T> {
   const { speed, online } = options
   const optionsRef = useRef(options)
@@ -52,9 +55,8 @@ export function usePresentation<T>(live: T | null, options: PresentationOptions<
       const { toTable, me, nameOf, speed: now } = optionsRef.current
       const [before, after] = [toTable(prev), toTable(next)]
       const diff = diffTables(before, after)
-      const gridRows = 2 + Math.max(...after.players.map((p) => p.grid.extraRows.length))
       const immediate = atOnce(prev, next)
-      const plan = planStep(diff, TIMINGS[now === 'fast' ? 'fast' : 'slow'], { atOnce: immediate, me, backlog, gridRows })
+      const plan = planStep(diff, timingFor(now), { atOnce: immediate, me, backlog, gridRows: gridRows(after) })
       const started = diff.moves.flatMap((move, i) => buildFlight(move, plan.flights[i], labelOf(move, me, nameOf)) ?? [])
       if (started.length > 0) setFlights((flying) => [...flying, ...started])
       if (!immediate) {
@@ -101,10 +103,12 @@ export function usePresentation<T>(live: T | null, options: PresentationOptions<
     const last = queue.latest
     if (last === live && speed !== 'off') return
     const { toTable } = optionsRef.current
-    if (last === null || speed === 'off' || snapRef.current || document.hidden || isNewGame(toTable(last), toTable(live))) {
+    const fresh = last === null || isNewGame(toTable(last), toTable(live))
+    if (fresh || speed === 'off' || snapRef.current || document.hidden) {
       snapRef.current = false
       stepRef.current = null
-      queue.jump(live)
+      const deals = fresh && speed !== 'off' && !document.hidden
+      queue.jump(live, deals ? dealTime(timingFor(speed), gridRows(toTable(live))) : 0)
     } else {
       queue.push(live)
     }

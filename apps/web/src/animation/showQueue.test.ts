@@ -64,6 +64,17 @@ describe('ShowQueue', () => {
     expect(shown).toEqual([1, 9])
   })
 
+  test('a jump can rest before the next state, and is not idle meanwhile', () => {
+    const { queue, shown } = setup()
+    let idle = false
+    queue.jump(1, 300)
+    queue.whenIdle(() => (idle = true))
+    jest.advanceTimersByTime(299)
+    expect({ shown, idle }).toEqual({ shown: [1], idle: false })
+    jest.advanceTimersByTime(1)
+    expect(idle).toBe(true)
+  })
+
   test('whenIdle waits for the move and the rest after it, and can be cancelled', () => {
     const { queue } = setup()
     const calls: string[] = []

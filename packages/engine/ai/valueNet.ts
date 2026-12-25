@@ -2,9 +2,9 @@
 // "how likely is this seat to win from here?". Same idea as the Race for the
 // Galaxy AI (and TD-Gammon before it): trained offline by temporal-difference
 // self-play (train-value-net.ts), then used at decision time by applying each
-// legal action ONCE and picking the best-looking result. No playouts — a
-// decision costs milliseconds where the Monte Carlo search in core.ts costs
-// seconds, and it plays stronger. See VALUE-NET.md for measurements and for
+// legal action and picking the best-looking result. That takes milliseconds
+// where the Monte Carlo search in core.ts takes seconds, and it plays stronger.
+// Extreme also plays its closest calls out to the next deal (playOut). See VALUE-NET.md for measurements and for
 // when the weights need retraining.
 //
 // Unlike the Monte Carlo search, it never uses hidden information: draw piles
@@ -15,7 +15,7 @@
 // Button matches have their own weights: the same inputs plus a few more.
 import { applyMatchAction } from '../matchActions'
 import type { MatchAction } from '../matchActions'
-import { shuffle } from '../rng'
+import { makeRng, shuffle } from '../rng'
 import type { Rng } from '../rng'
 import { cardsById } from '../setup'
 import type { Season } from '../cards/types'
@@ -176,6 +176,47 @@ function valueAfterTurn(weights: Float32Array, match: Match, seatId: PlayerId, s
 
 const logit = (p: number) => Math.log(p / (1 - p))
 const gaussian = (rng: Rng) => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng())
+
+// The rest of `round` and the next deal, with every seat making the move its
+// network likes best, judged once the Market opens again. `start` can already
+// be past `round`, if the move being tried ended it.
+function playToNextDeal(weights: Float32Array, start: Match, round: number, seatIndex: number, rng: Rng): number {
+  let match = start
+  const adapters = match.players.map((p) => buildMatchAdapter(p.playerId))
+  for (let step = 0; step < 200 && match.shared.phase !== 'ended'; step++) {
+    if (match.shared.round > round && match.shared.phase === 'market') break
+    const seat = adapters.findIndex((adapter) => adapter.legalCandidates(match).length > 0)
+    const id = match.players[Math.max(seat, 0)]!.playerId
+    const action: MatchAction = seat === -1 ? { kind: 'advanceFlip' } : scoreWithNet(weights, match, id, { rng, chanceSamples: 4 })[0]!.action
+    match = applyMatchAction(match, id, action).match
+  }
+  return valueFor(weights, match, seatIndex)
+}
+
+// Moves this close to the best one are worth playing out.
+const CLOSE_CALL = 0.06
+const MAX_PLAYED_OUT = 4
+
+// Re-ranks the close calls at the top of `ranked` by playing each one out, on
+// the same deals. Stops at `playouts` or when `budgetMs` is up, so a slow phone
+// plays a little worse instead of taking longer.
+export function playOut(weights: Float32Array, match: Match, seatId: PlayerId, ranked: ScoredAction<MatchAction>[], { rng, playouts, budgetMs }: { rng: Rng; playouts: number; budgetMs: number }): ScoredAction<MatchAction>[] {
+  const close = ranked.filter((c) => c.score > ranked[0]!.score - CLOSE_CALL).slice(0, MAX_PLAYED_OUT)
+  if (close.length < 2) return ranked
+  const seatIndex = match.players.findIndex((p) => p.playerId === seatId)
+  const totals = close.map(() => 0)
+  const deadline = performance.now() + budgetMs
+  let played = 0
+  while (played < playouts && performance.now() < deadline) {
+    const dealt = hideUnseen(match, rng)
+    const seed = Math.floor(rng() * 2 ** 32)
+    close.forEach((c, i) => (totals[i]! += playToNextDeal(weights, applyMatchAction(dealt, seatId, c.action).match, match.shared.round, seatIndex, makeRng(seed))))
+    played++
+  }
+  // Too few to be better than the network's own opinion.
+  if (played < 8) return ranked
+  return [...close.map((c, i) => ({ action: c.action, score: totals[i]! / played })).sort((a, b) => b.score - a.score), ...ranked.slice(close.length)]
+}
 
 // Highest first; ties keep legalCandidates' order, same as core.ts. `match`
 // must already be at a real decision for this seat.

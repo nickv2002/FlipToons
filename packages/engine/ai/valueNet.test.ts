@@ -6,7 +6,7 @@ import type { Season } from '../cards/types'
 import type { Match } from '../state'
 import { NET_DIFFICULTY, prepareMatchDecision, scoreMatchWithNet } from './index'
 import { buildMatchAdapter } from './matchAdapter'
-import { decodeWeights, encodeWeights, featuresOf, hideUnseen, inputCount, loadWeights, scoreWithNet, seasonOf, supportsValueNet, weightCount } from './valueNet'
+import { decodeWeights, encodeWeights, featuresOf, hideUnseen, inputCount, loadWeights, playOut, scoreWithNet, seasonOf, supportsValueNet, weightCount } from './valueNet'
 
 const SEASONS: Season[] = [1, 2, 'both']
 const SEATS = [2, 3, 4]
@@ -91,6 +91,7 @@ describe('scoreMatchWithNet', () => {
     for (const difficulty of Object.keys(NET_DIFFICULTY) as (keyof typeof NET_DIFFICULTY)[]) {
       const scored = await scoreMatchWithNet(at, seat, difficulty)
       expect(scored.map((s) => key(s.action)).sort()).toEqual(candidates.map(key).sort())
+      if (difficulty === 'extreme') continue // played-out moves come first, whatever the rest scored
       const scores = scored.map((s) => s.score)
       expect(scores).toEqual([...scores].sort((x, y) => y - x))
     }
@@ -110,6 +111,21 @@ describe('scoreMatchWithNet', () => {
       for (const [action, score] of ahead) if (score !== now.get(action)) changed++
     }
     expect(changed).toBeGreaterThan(0)
+  })
+
+  test('playing out the close calls only reorders them, and gives up if time runs out', async () => {
+    const weights = await loadWeights(1, 2)
+    let reordered = 0
+    for (let seed = 1; seed <= 10; seed++) {
+      const { match, seat } = atMarket(seed)
+      const ranked = scoreWithNet(weights, match, seat, { rng: makeRng(5) })
+      const names = (list: typeof ranked) => list.map((c) => JSON.stringify(c.action))
+      const played = playOut(weights, match, seat, ranked, { rng: makeRng(5), playouts: 12, budgetMs: Infinity })
+      expect(names(played).sort()).toEqual(names(ranked).sort())
+      if (names(played)[0] !== names(ranked)[0]) reordered++
+      expect(playOut(weights, match, seat, ranked, { rng: makeRng(5), playouts: 12, budgetMs: 0 })).toEqual(ranked)
+    }
+    expect(reordered).toBeGreaterThan(0)
   })
 
   test('finishes a full game at every table size', async () => {

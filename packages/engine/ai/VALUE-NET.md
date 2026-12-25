@@ -65,6 +65,21 @@ Extreme also plays out up to two more of its own moves this turn before judging 
 
 `both-p4-button.bin` was then trained for another 120,000 games from its first version, at a quarter of the learning rate. That beat the first version 27.2% to an even 25% (5,000 games). The Monte Carlo table above used the first version.
 
+## Playing out close calls
+
+When its best moves score within 0.06 of each other, Extreme plays each of them (four at most) out to the next deal on the same re-dealt cards, with every seat choosing by the network, and picks the best average (`playOut`). It does up to 100 of these per move, or as many as fit in 0.55 seconds, which is inside the pause a bot makes anyway. A slower device does fewer.
+
+With 32 play-outs per move it won 5.7 points more often on average than without them, over 13 of the 18 networks (400 games each, ahead in all 13). The shipped version, against the same bot without play-outs, on a machine that was busy with other work:
+
+| Match             | Win rate         | Even |
+| ----------------- | ---------------- | ---- |
+| 2 seats, both     | 53.8% ±6.3 (240) | 50%  |
+| 3 seats, season 2 | 31.4% ±6.3 (210) | 33%  |
+| 4 seats, season 1 | 34.0% ±6.6 (200) | 25%  |
+| 4 seats, both     | 31.0% ±6.4 (200) | 25%  |
+
+Looking two deals ahead instead of one, or playing out more candidate moves, did not help.
+
 ## Difficulty
 
 Easier levels add random error to each move's score (in log-odds) before picking. The settings are in `NET_DIFFICULTY` (`index.ts`). The bot is very sensitive to it. Against the full-strength bot at 2 seats (200 games per season choice):

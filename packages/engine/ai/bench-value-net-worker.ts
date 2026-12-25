@@ -7,10 +7,10 @@ import type { MatchAction } from '../matchActions'
 import { makeRng } from '../rng'
 import type { Rng } from '../rng'
 import type { Match, PlayerId, ResetEffect } from '../state'
-import { chooseBestMatchAction, evaluateMatchActionAt, INTERACTIVE_SIMULATIONS, NET_DIFFICULTY } from './index'
+import { chooseBestMatchAction, evaluateMatchActionAt, EXTREME_PLAYOUTS, INTERACTIVE_SIMULATIONS, NET_DIFFICULTY } from './index'
 import type { MatchDifficulty } from './index'
 import { buildMatchAdapter } from './matchAdapter'
-import { hideUnseen, loadWeights, scoreWithNet } from './valueNet'
+import { hideUnseen, loadWeights, playOut, scoreWithNet } from './valueNet'
 
 export type ValueNetBenchTask = { seed: number; season: Season; seats: number; a: string; b: string; seatOfA: number; bigButton: ResetEffect | null }
 export type ValueNetBenchResult = { score: number | null; msA: number; decisionsA: number; msB: number; decisionsB: number }
@@ -33,6 +33,7 @@ function choose(spec: string, weights: Float32Array, match: Match, seat: PlayerI
     }
     return legal[totals.indexOf(Math.max(...totals))]!
   }
+  if (spec === 'net-extreme') return playOut(weights, match, seat, scoreWithNet(weights, match, seat, { rng, ...NET_DIFFICULTY.extreme }), { rng, ...EXTREME_PLAYOUTS })[0]!.action
   if (spec.startsWith('net-')) return scoreWithNet(weights, match, seat, { rng, ...NET_DIFFICULTY[spec.slice(4) as MatchDifficulty] })[0]!.action
   const [noise, samples, lookahead] = spec.slice('net:'.length).split('x').map(Number)
   return scoreWithNet(weights, match, seat, { rng, noise, samples: samples ?? 1, lookahead })[0]!.action

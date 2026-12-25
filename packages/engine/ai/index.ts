@@ -9,7 +9,7 @@ import type { Match, PlayerId } from '../state'
 import { chooseBestAction, evaluateAction, evaluateCandidates } from './core'
 import type { AiOptions, ScoredAction } from './core'
 import { buildMatchAdapter, advanceToBotDecision } from './matchAdapter'
-import { loadWeights, scoreWithNet, seasonOf, supportsValueNet } from './valueNet'
+import { loadWeights, playOut, scoreWithNet, seasonOf, supportsValueNet } from './valueNet'
 import type { NetOptions } from './valueNet'
 
 export type { AiOptions, ScoredAction }
@@ -28,10 +28,16 @@ export const NET_DIFFICULTY: Record<MatchDifficulty, Omit<NetOptions, 'rng'>> = 
   extreme: { samples: 8, lookahead: 2 },
 }
 
+// The time fits inside the pause a bot makes before every move anyway
+// (useBotSeats.ts's MIN_THINK_MS).
+export const EXTREME_PLAYOUTS = { playouts: 100, budgetMs: 550 }
+
 // `at` must already be at a real decision for the bot (prepareMatchDecision).
 export async function scoreMatchWithNet(at: Match, botSeatId: PlayerId, difficulty: MatchDifficulty): Promise<ScoredAction<MatchAction>[]> {
   const weights = await loadWeights(seasonOf(at), at.players.length, at.shared.resetEffect !== null)
-  return scoreWithNet(weights, at, botSeatId, { rng: makeRng(Date.now() >>> 0), ...NET_DIFFICULTY[difficulty] })
+  const rng = makeRng(Date.now() >>> 0)
+  const ranked = scoreWithNet(weights, at, botSeatId, { rng, ...NET_DIFFICULTY[difficulty] })
+  return difficulty === 'extreme' ? playOut(weights, at, botSeatId, ranked, { rng, ...EXTREME_PLAYOUTS }) : ranked
 }
 
 // Interactive tuning for the Monte Carlo search, distinct from core.ts's batch-benchmark defaults

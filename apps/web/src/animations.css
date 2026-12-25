@@ -1,0 +1,170 @@
+/* ---------- Cards in flight (animation/FlightLayer.tsx) ---------- */
+
+/* Below the card overlays (100), which the player opened on purpose. */
+.flights {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* A zero-size point the card and its label are centred on. */
+.flights__card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  will-change: transform;
+}
+
+.flights__face {
+  position: absolute;
+  translate: -50% -50%;
+  will-change: transform, opacity;
+}
+
+.flights__face .card {
+  height: 100%;
+  min-height: 0;
+  border-color: var(--color-accent);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+.flights__label {
+  position: absolute;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: canvastext;
+  color: canvas;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* ---------- Deal-in, by speed ----------
+   Off keeps style.css's own timing. These match TIMINGS in
+   animation/plan.ts: the delay is a multiple of DEAL_STAGGER_MS (200). */
+
+[data-animation-speed='slow'] .card--dealt {
+  animation-duration: 0.45s;
+  animation-delay: calc(var(--deal-delay, 0ms) * 1.3);
+}
+
+[data-animation-speed='fast'] .card--dealt {
+  animation-duration: 0.22s;
+  animation-delay: calc(var(--deal-delay, 0ms) * 0.5);
+}
+
+/* The market outlives the round, so after the first deal only the slots that
+   changed move (animation/stage.ts). */
+[data-animation-speed='slow']:not([data-round='1']) .market .card--dealt,
+[data-animation-speed='fast']:not([data-round='1']) .market .card--dealt {
+  animation: none;
+}
+
+/* See MatchView's alreadyDealt. */
+[data-animation-speed='slow'] [data-already-dealt] .card--dealt,
+[data-animation-speed='fast'] [data-already-dealt] .card--dealt {
+  animation: none;
+}
+
+/* The turn passing from one board to the next. */
+[data-animation-speed='slow'] .round-view__grid-body {
+  transition: opacity 0.35s ease;
+}
+
+[data-animation-speed='fast'] .round-view__grid-body {
+  transition: opacity 0.15s ease;
+}
+
+/* ---------- Settings menu ---------- */
+
+.settings-menu {
+  position: relative;
+}
+
+.settings-menu__panel {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  z-index: 50;
+  width: min(19rem, calc(100vw - 1.5rem));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.8rem;
+  border: 1px solid color-mix(in srgb, canvastext 25%, transparent);
+  border-radius: 10px;
+  background: canvas;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+  font-size: 0.9rem;
+}
+
+.settings-menu__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+}
+
+.settings-menu__speeds {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.settings-menu__speed {
+  padding: 0.4rem 0.7rem;
+  border: 1px solid color-mix(in srgb, canvastext 25%, transparent);
+  border-radius: 8px;
+  background: canvas;
+  color: canvastext;
+  font-size: 0.85rem;
+}
+
+.settings-menu__speed[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-bg);
+  color: var(--color-accent);
+  font-weight: 700;
+}
+
+.settings-menu__note {
+  margin: 0;
+  color: color-mix(in srgb, canvastext 65%, transparent);
+  font-size: 0.8rem;
+}
+
+.settings-menu .touch-mode-toggle-wrap {
+  flex-wrap: wrap;
+}
+
+.settings-menu .touch-mode-toggle__popover {
+  position: static;
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+}
+
+/* On a phone, line up with the header's edge rather than the button's: the
+   button sits mid-row there and the panel would run off the left side. */
+@media (max-width: 560px) {
+  .settings-menu {
+    position: static;
+  }
+
+  .settings-menu__panel {
+    top: 100%;
+  }
+}
+
+/* ---------- Opponent headings ---------- */
+
+/* On their own line always: beside the name, "their turn" pushed them around
+   just as a card was landing on one. */
+.opponents .round-view__chips {
+  flex-basis: 100%;
+}

@@ -67,7 +67,10 @@ const MIN_THINK_MS = 700
 const MAX_ATTEMPTS = 3
 const RETRY_DELAY_MS = 1000
 
-export function useBotSeats(match: MatchClient, bots: BotSeat[]): UseBotSeatsResult {
+// `whenShown` holds a finished decision until the table has seen the move
+// before it (see animation/usePresentation.ts). Decisions are still made from
+// the real match, never the one on screen.
+export function useBotSeats(match: MatchClient, bots: BotSeat[], whenShown: (callback: () => void) => () => void): UseBotSeatsResult {
   const [thinkingSeatId, setThinkingSeatId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [decisions, setDecisions] = useState<BotDecisionRecord[]>([])
@@ -101,6 +104,7 @@ export function useBotSeats(match: MatchClient, bots: BotSeat[]): UseBotSeatsRes
     const requestMatch = match.match
     const requestId = ++requestIdRef.current
     let moveTimer: ReturnType<typeof setTimeout> | undefined
+    let stopWaiting: (() => void) | undefined
     inFlightRef.current = true
     setThinkingSeatId(pending.playerId)
     setError(null)
@@ -143,7 +147,7 @@ export function useBotSeats(match: MatchClient, bots: BotSeat[]): UseBotSeatsRes
       if (event.data.requestId !== requestId) return // answers a position that has since changed
       worker.removeEventListener('message', onMessage)
       worker.removeEventListener('error', onWorkerError)
-      moveTimer = setTimeout(() => finish(event.data), Math.max(0, MIN_THINK_MS - (Date.now() - startedAt)))
+      moveTimer = setTimeout(() => (stopWaiting = whenShown(() => finish(event.data))), Math.max(0, MIN_THINK_MS - (Date.now() - startedAt)))
     }
     const finish = (data: MatchAiWorkerResponse) => {
       if ('error' in data) {
@@ -186,6 +190,7 @@ export function useBotSeats(match: MatchClient, bots: BotSeat[]): UseBotSeatsRes
       worker.removeEventListener('message', onMessage)
       worker.removeEventListener('error', onWorkerError)
       clearTimeout(moveTimer)
+      stopWaiting?.()
       if (requestIdRef.current === requestId) inFlightRef.current = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

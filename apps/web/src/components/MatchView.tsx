@@ -6,6 +6,7 @@ import type { Match } from '../../../../packages/engine/state'
 import type { MatchAction } from '../../../../packages/engine/matchActions'
 import type { Action } from '../../../../packages/engine/actions'
 import type { LobbyState } from '../../../worker/protocol'
+import { useFreshDeal } from '../dealAnimation'
 import { BoardPane } from './BoardPane'
 import { CardListOverlay, sortedForDisplay } from './CardListOverlay'
 import { ConfettiBurst } from './ConfettiBurst'
@@ -35,6 +36,9 @@ export type MatchViewProps = {
   // extra in that case, which is what keeps plain multiplayer unaffected.
   botSeatIds?: Set<string>
   thinkingSeatId?: string | null
+  // `match` is behind the real table while a move is being shown, so nothing
+  // on it may be acted on yet.
+  catchingUp?: boolean
 }
 
 // Translates the solo RoundView's Action vocabulary into MatchActions.
@@ -73,7 +77,7 @@ function toMatchAction(action: Action): MatchAction | null {
   }
 }
 
-export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch, touchMode, botSeatIds = new Set(), thinkingSeatId = null }: MatchViewProps) {
+export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch, touchMode, botSeatIds = new Set(), thinkingSeatId = null, catchingUp = false }: MatchViewProps) {
   const myIndex = match.players.findIndex((p) => p.playerId === myPlayerId)
   const me = match.players[myIndex]
   const isHost = lobby.seats.find((s) => s.playerId === myPlayerId)?.isHost ?? false
@@ -95,11 +99,14 @@ export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch,
   // boards NOT rendered through RoundView here: opponent boards, and this
   // player's own board when it falls back to the read-only BoardPane outside
   // Market phase.
-  const animatedRoundRef = useRef<number | null>(null)
-  const isFreshDeal = animatedRoundRef.current !== match.shared.round
+  const isFreshDeal = useFreshDeal(match.shared.round)
+  // Your board is a different component once the Market opens. If an ability
+  // held that up, this round's cards were already dealt.
+  const dealtBeforeMarket = useRef<number | null>(null)
   useEffect(() => {
-    animatedRoundRef.current = match.shared.round
-  }, [match.shared.round])
+    if (phase !== 'market') dealtBeforeMarket.current = match.shared.round
+  }, [phase, match.shared.round])
+  const alreadyDealt = phase === 'market' && dealtBeforeMarket.current === match.shared.round
 
   // One overlay, keyed by whichever player's deck or dismissed pile was
   // opened — covers your own board's non-market fallback and every opponent
@@ -226,7 +233,7 @@ export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch,
           while yours simply wasn't on the page. Outside Market there is
           nothing to click, so it falls back to the same read-only BoardPane
           the opponents get. */}
-      <section className="match__mine" data-testid="my-board">
+      <section className="match__mine" data-already-dealt={alreadyDealt || undefined} data-testid="my-board">
         <h3 className="match__mine-title">
           Your board{phase !== 'market' ? '' : isMyTurn ? (me.pendingDeckPlacement ? ' (choose a deck first)' : '') : ' (not your turn)'}
         </h3>
@@ -250,7 +257,7 @@ export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch,
             // disabled the Leave button and the deck/dismissed overlays —
             // leaving a table whose active player had dropped with no way out
             // but closing the tab.
-            controlsDisabled={!isMyTurn || me.pendingDeckPlacement !== null || me.pendingOnHireChoice !== null}
+            controlsDisabled={catchingUp || !isMyTurn || me.pendingDeckPlacement !== null || me.pendingOnHireChoice !== null}
             isOwn
             isActive={isMyTurn}
             touchMode={touchMode}
@@ -260,6 +267,7 @@ export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch,
           />
         ) : (
           <BoardPane
+            playerId={myPlayerId}
             title="Your grid"
             grid={me.grid}
             cards={cards}
@@ -470,6 +478,7 @@ function OpponentBoards({
         {others.map((p) => (
           <div key={p.playerId} className="opponents__board" data-testid={`opponent-${p.playerId}`}>
             <BoardPane
+              playerId={p.playerId}
               title={
                 <>
                   {nameOf(p.playerId)}

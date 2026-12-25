@@ -8,7 +8,7 @@ export type TouchModeToggleProps = {
 const EXPLANATION =
   'On: a single tap/click acts immediately — hire or dismiss right away, no confirmation. A shortcut for players who already know what the card does. Off (the default): tap a card first to see its full rules and, if you can act on it, a Hire/Dismiss button — double-tap the card itself to act immediately, skipping that view.'
 
-// Shared by RoundView and MatchView headers. Labeled "Single-Tap Mode" in the
+// Lives in the SettingsMenu. Labeled "Single-Tap Mode" in the
 // UI, but the underlying setting is still `touchMode` internally and OFF
 // means the safer tap-to-preview flow (settings.ts's storage key and this
 // component's props/testid are unchanged) — so the checkbox is inverted:

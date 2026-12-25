@@ -14,6 +14,7 @@ import type { ZoomRequest } from './CardZoomSheet'
 // framed pane with a heading and a styled deck count. Same cards, two
 // presentations — which read as two different kinds of thing.
 export type BoardPaneProps = {
+  playerId: string
   title: ReactNode
   grid: GridData
   cards: Record<CardId, CardData>
@@ -74,26 +75,27 @@ export type BoardPaneProps = {
   controlsDisabled?: boolean
 }
 
-export function BoardPane({ title, grid, cards, deckCount, dismissEntries, onDismiss, fame, readOnly, dismissedCount, onShowDismissed, onShowDeck, bigButtonFaceUp, animateDeal = true, isOwn, isActive = true, roundFame, touchMode, onZoom, controlsDisabled }: BoardPaneProps) {
+export function BoardPane({ playerId, title, grid, cards, deckCount, dismissEntries, onDismiss, fame, readOnly, dismissedCount, onShowDismissed, onShowDeck, bigButtonFaceUp, animateDeal = true, isOwn, isActive = true, roundFame, touchMode, onZoom, controlsDisabled }: BoardPaneProps) {
   const className = `round-view__grid-pane${isOwn ? ' round-view__grid-pane--own' : ''}`
   // Only the grid itself dims for "not this seat's turn" — the heading (deck
   // count, dismissed-pile button) sits outside round-view__grid-body so it
   // stays fully legible and clickable regardless of whose turn it is.
   const bodyClassName = `round-view__grid-body${isActive ? '' : ' round-view__grid-body--inactive'}`
   return (
-    <div className={className}>
+    <div className={className} data-anim-board={playerId}>
       <div className="round-view__grid-heading">
         <h2>{title}</h2>
         <div className="round-view__chips">
           <CounterChip
             label="Deck"
+            animKey="deck"
             value={deckCount}
             tone="accent"
             title="Cards left undrawn in this player's deck"
             onClick={onShowDeck}
           />
           {onShowDismissed && (
-            <CounterChip label="Dismissed" value={dismissedCount ?? 0} onClick={onShowDismissed} title="Dismissed cards are public — anyone may look" />
+            <CounterChip label="Dismissed" animKey="dismissed" value={dismissedCount ?? 0} onClick={onShowDismissed} title="Dismissed cards are public — anyone may look" />
           )}
           {bigButtonFaceUp !== undefined && (
             <CounterChip

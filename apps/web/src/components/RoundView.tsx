@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { GameState } from '../../../../packages/engine/state'
 import { cardsById } from '../../../../packages/engine/setup'
 import { getSlot } from '../../../../packages/engine/grid'
@@ -9,6 +9,7 @@ import type { CardId, EffectChoices } from '../../../../packages/engine/cards/ty
 import { computePendingChoice, buildEffectChoices } from '../../../../packages/engine/hireChoices'
 import type { PendingChoice } from '../../../../packages/engine/hireChoices'
 import { roundFameLookup } from '../../../../packages/engine/score'
+import { useFreshDeal } from '../dealAnimation'
 import { BoardPane } from './BoardPane'
 import { ConfettiBurst } from './ConfettiBurst'
 import { CounterChip } from './CounterChip'
@@ -98,17 +99,6 @@ export function RoundView({
   const [hireWarning, setHireWarning] = useState<HireWarning | null>(null)
   const [zoomRequest, setZoomRequest] = useState<ZoomRequest | null>(null)
 
-  // The deal-in animation should play once per round's Flip, not every time
-  // the grid re-renders — resolving a Butterfly/Panther dismiss-choice prompt
-  // unmounts and remounts this whole subtree (see the `pending` branch
-  // below), which would otherwise replay it. `state.round` only changes once
-  // per Flip, so it's the signal for "this is actually a fresh deal."
-  const animatedRoundRef = useRef<number | null>(null)
-  const isFreshDeal = animatedRoundRef.current !== state.round
-  useEffect(() => {
-    animatedRoundRef.current = state.round
-  }, [state.round])
-
   // Per-card "fame generated this round" badges. state.lastCheckFame is
   // already the frozen Check-Fame-time snapshot fameGeneratedThisRound is
   // computed from — reusing it means a dismissed card's badge just
@@ -181,6 +171,7 @@ export function RoundView({
   const alligatorChoice = state.pendingPostMarketChoice
   // At a table MatchView draws this prompt itself, in every phase.
   const onHireChoice = myPlayerId === undefined ? state.pendingOnHireChoice : null
+  const isFreshDeal = useFreshDeal(state.round, !!(pending || hireWarning || alligatorChoice || onHireChoice))
   function resolveAlligatorChoice(selection: EffectChoiceSelection) {
     if (!alligatorChoice || selection === 'skip') return
     const target = selection as { pos: GridPos; index: number }
@@ -213,6 +204,7 @@ export function RoundView({
         </button>
         <div className="round-view__phase round-view__phase--market">
           <BoardPane
+            playerId={state.playerId}
             title="Final grid"
             grid={state.finalGrid ?? state.grid}
             cards={cards}
@@ -314,6 +306,7 @@ export function RoundView({
               while this player's controls are disabled. Only the Grid itself
               (inside BoardPane) is gated by controlsDisabled. */}
           <BoardPane
+            playerId={state.playerId}
             title="Your grid"
             grid={state.grid}
             cards={cards}
@@ -383,7 +376,7 @@ function MarketHeading({ state, interactive }: { state: GameState; interactive: 
             <CounterChip label="Actions remaining" value={state.actionsRemaining} tone="accent" />
           </>
         )}
-        <CounterChip label="Toon deck" value={state.toonDeck.length} title="Cards left in the toon deck the market refills from" />
+        <CounterChip label="Toon deck" animKey="toon-deck" value={state.toonDeck.length} title="Cards left in the toon deck the market refills from" />
       </div>
     </div>
   )

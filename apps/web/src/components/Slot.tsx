@@ -3,6 +3,7 @@ import type { GridPos, Slot as SlotData } from '../../../../packages/engine/type
 import { TappableCard } from './TappableCard'
 import type { DismissEntry } from '../../../../packages/engine/actions'
 import { DEAL_STAGGER_MS } from '../dealAnimation'
+import { gridCardKey } from '../animation/stage'
 import type { ZoomRequest } from './CardZoomSheet'
 
 export type SlotProps = {
@@ -78,6 +79,7 @@ export function Slot({ pos, slot, cards, dismissEntries, onDismiss, slotIndex, f
             className={`slot__member${i > 0 ? ' slot__member--stacked' : ''}`}
             style={i > 0 ? { marginTop: `${stackOffsetRem}rem`, zIndex: i } : undefined}
             key={`${i}-${cardId ?? 'empty'}`}
+            data-anim-card={gridCardKey(pos, i)}
           >
             <TappableCard
               card={card}

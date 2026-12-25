@@ -13,5 +13,5 @@
     "resolveJsonModule": true,
     "noEmit": true
   },
-  "include": ["packages/**/*.ts"]
+  "include": ["packages/**/*.ts", "apps/web/src/animation/*.test.ts"]
 }

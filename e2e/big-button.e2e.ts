@@ -41,6 +41,16 @@ test.describe('Big Button — RESET: MARKET (solo)', () => {
     expect(after.join('|')).not.toBe(before.join('|'))
   })
 
+  test('with no actions left, only the button and ending the turn are on offer', async ({ page }) => {
+    await startSolo(page, 'market')
+    expect(await hireCheapestCard(page)).toBe(true)
+    expect(await hireCheapestCard(page)).toBe(true)
+
+    await expect(page.getByTestId('use-big-button')).toBeEnabled()
+    await expect(page.locator('[data-testid^="market-slot-"]:enabled')).toHaveCount(0)
+    await expect(page.getByTestId('my-controls').getByRole('button', { name: 'End Market phase' })).toBeEnabled()
+  })
+
   // RESET: MARKET dropped its "before any market actions" gate on purpose —
   // it is free-floating and never ends the turn (matchActions.ts's
   // afterMarketAction), so a player can hire first and still reset

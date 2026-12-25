@@ -318,7 +318,8 @@ export function RoundView({
             grid={state.grid}
             cards={cards}
             deckCount={state.deck.length}
-            dismissEntries={listDismissEntries(state)}
+            // An unused Big Button keeps the turn open with no actions left.
+            dismissEntries={state.actionsRemaining > 0 ? listDismissEntries(state) : []}
             onDismiss={(pos: GridPos, index: number) => handleDismiss(pos, index)}
             fame={state.fame}
             dismissedCount={state.dismissed.length}
@@ -340,7 +341,7 @@ export function RoundView({
               cards={cards}
               fame={state.fame}
               animateDeal={isFreshDeal}
-              onHire={(slotIndex) => handleHire(slotIndex)}
+              onHire={state.actionsRemaining > 0 ? handleHire : undefined}
               touchMode={touchMode}
               onZoom={setZoomRequest}
             />

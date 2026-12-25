@@ -197,7 +197,7 @@ describe('summarizeLog', () => {
     const t = atMarket(2, { fameToTriggerEndgame: 1 })
     t.act('p0', { kind: 'endTurn' }).act('p1', { kind: 'endTurn' }).flip()
     const [trigger, final] = t.rounds
-    expect(trigger.moments.map((m) => m.kind)).toContain('endgame')
+    expect(trigger.moments[0].kind).toBe('endgame')
     expect(final.final).toBe(true)
     expect(final.players.map((p) => p.note)).toEqual([null, null])
     const winner = final.moments.at(-1)!
@@ -233,7 +233,7 @@ describe('summarizeLog', () => {
 })
 
 describe('lines without events', () => {
-  const strip = (log: LogLine[]): SummaryLine[] => log.map(({ events: _, ...line }) => line)
+  const strip = (log: LogLine[]): SummaryLine[] => log.map((line) => ({ ...line, events: undefined }))
 
   test('an old log still yields its rounds, seats and fame, marked partial and never "passed"', () => {
     const t = atMarket()

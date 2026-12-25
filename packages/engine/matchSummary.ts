@@ -92,8 +92,10 @@ function summarizeRound(round: number, lines: SummaryLine[]): RoundSummary {
 
 function apply(event: LogEvent, playerId: PlayerId | null, turnOf: (id: PlayerId) => Turn, moments: TableMoment[]): void {
   switch (event.kind) {
-    case 'criticsChoice':
     case 'endgame':
+      moments.unshift({ ...event, playerId }) // reads better before the Critic's Choice it leads to
+      return
+    case 'criticsChoice':
     case 'tiebreak':
     case 'winner':
     case 'soloResult':

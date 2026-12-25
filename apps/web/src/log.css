@@ -43,6 +43,10 @@
   text-align: left;
 }
 
+.summary__round-title {
+  flex: none;
+}
+
 .summary__round-header:hover {
   background: color-mix(in srgb, canvastext 11%, transparent);
 }
@@ -182,7 +186,6 @@
   margin: 0;
   padding: 0.4rem 0.65rem;
   border-radius: 8px;
-  color: var(--color-accent);
   background: var(--color-accent-bg);
   font-weight: 600;
 }
@@ -198,8 +201,8 @@
 .card-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0 0.45rem;
+  gap: 0.4rem;
+  padding: 0 0.5rem;
   border: 1px solid color-mix(in srgb, canvastext 20%, transparent);
   border-radius: 999px;
   background: color-mix(in srgb, canvastext 4%, transparent);

@@ -53,7 +53,7 @@ export function MatchSummary({ log, players, touchMode, onZoom }: MatchSummaryPr
               <span className={`resolve-log__caret${open ? ' resolve-log__caret--open' : ''}`} aria-hidden="true">
                 ▶
               </span>
-              {round.final ? 'Final Flip' : `Round ${round.round}`}
+              <span className="summary__round-title">{round.final ? 'Final Flip' : `Round ${round.round}`}</span>
               {!open && <RoundScores round={round} name={render.name} />}
             </button>
             {open && <RoundBody round={round} render={render} />}
@@ -145,7 +145,7 @@ function Row({ row, render }: { row: SummaryRow; render: Render }) {
           )}
         </div>
         <span className="summary__cost">
-          <FamePill value={row.cost} title="Fame paid" />
+          <FamePill value={row.cost > 0 ? `−${row.cost}` : 0} title="Fame paid" />
         </span>
       </li>
     )
@@ -225,7 +225,7 @@ function outcomeText(o: LogOutcome, owner: CardId, { card, name }: Render): Reac
         </>
       )
     case 'extraAction':
-      return `gave ${o.amount === 1 ? 'an extra action' : `${o.amount} extra actions`}`
+      return o.amount === 1 ? 'an extra action' : `${o.amount} extra actions`
     case 'discardedFromMarket':
       return <>cleared {joined(o.cardIds.map(card))} from the market</>
     case 'bigButtonReady':

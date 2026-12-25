@@ -239,6 +239,7 @@ test.describe('a two-player game, played from both sides', () => {
 
     await host.page.getByTestId('open-log').click()
     await expect(host.page.getByTestId('log-drawer')).toBeVisible()
+    await host.page.getByTestId('log-details').check()
     // The per-round button, not just the drawer-wide "Copy full detail log"
     // — this is what a `debugLog` stamped `round: 0` for every line (rather
     // than the real round the server produced it in) hides, since it groups

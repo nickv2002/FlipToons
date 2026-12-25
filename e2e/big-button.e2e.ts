@@ -50,6 +50,11 @@ test.describe('Big Button — RESET: MARKET (solo)', () => {
 
     const affordable = await hireCheapestCard(page)
     expect(affordable).toBe(true)
+    // The seed is random, and a Butterfly asks something before it is hired.
+    const endMarket = page.getByRole('button', { name: 'End Market phase' })
+    const skip = page.getByRole('button', { name: 'Skip', exact: true })
+    await expect(endMarket.or(skip).first()).toBeVisible()
+    if (await skip.isVisible()) await skip.click()
 
     // Still the Market phase, and the button is still there to press.
     await expect(page.getByRole('button', { name: 'End Market phase' })).toBeVisible()

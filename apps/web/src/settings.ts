@@ -1,8 +1,8 @@
 const SETTINGS_KEY = 'fliptoons.settings.v1'
 
-export type Settings = { touchMode: boolean; lastName: string }
+export type Settings = { touchMode: boolean; lastName: string; logDetails: boolean }
 
-const DEFAULT_SETTINGS: Settings = { touchMode: true, lastName: '' }
+const DEFAULT_SETTINGS: Settings = { touchMode: true, lastName: '', logDetails: false }
 
 export function loadSettings(): Settings {
   try {

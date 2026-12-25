@@ -842,6 +842,9 @@ export class RoomDurableObject extends DurableObject<Env> {
 
       try {
         const { match, logLines: applied, debugLines: appliedDebug } = applyMatchAction(room.match, seat.playerId, action)
+        for (const e of applied.flatMap((l) => (l.playerId === seat.playerId ? (l.events ?? []) : []))) {
+          if (e.kind === 'turnEnd') e.reason = 'skipped'
+        }
         const advanced = advanceSharedPhases(match, applied, appliedDebug)
         room.match = advanced
         room.log.push(...applied)

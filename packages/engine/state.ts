@@ -6,6 +6,7 @@
 // never branches on Card.season; setup.ts is the season-aware layer that
 // builds a Setup/GameState for a particular season (§4.6).
 
+import type { LogEvent } from './logEvents'
 import type { CardId, PostMarketHook } from './cards/types'
 import { emptyGrid } from './grid'
 import type { Market } from './market'
@@ -155,7 +156,15 @@ export type PlayerId = string
 // `fameGeneratedThisRound` captured just before Cleanup zeroes it, in that
 // round's turn order. It's the only point this data is ever available: once
 // Cleanup runs there is no live field left to read it back from.
-export type EngineLogLine = { playerId: PlayerId | null; text: string; roundFame?: { playerId: PlayerId; fame: number }[] }
+//
+// `events` says the same thing as `text`, as data (see logEvents.ts). Absent on
+// lines with nothing to summarize and on lines written before it existed.
+export type EngineLogLine = {
+  playerId: PlayerId | null
+  text: string
+  roundFame?: { playerId: PlayerId; fame: number }[]
+  events?: LogEvent[]
+}
 
 export type PlayerState = {
   playerId: PlayerId

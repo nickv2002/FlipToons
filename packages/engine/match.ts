@@ -39,6 +39,7 @@ import {
 } from './phases'
 import { emptyGrid, occupiedSlots } from './grid'
 import { shuffleWithState } from './rng'
+import { addEvents, drainedAbilityEvents } from './logEvents'
 import type { EngineLogLine, Match, PlayerId, PlayerView } from './state'
 import { commitView, createSoloGameState, makeMatch, viewOf } from './state'
 import type { ResetEffect } from './state'
@@ -411,7 +412,9 @@ export function matchApplyGridReset(match: Match, playerId: PlayerId, logLines?:
   let next = withPlayer(match, i, (view) => applyGridResetCollect(view))
   next = flipSeats(next, [i], logLines, debugLines)
   next = rescoreSeat(next, i)
+  const flipped = next.players[i]
   next = withPlayer(next, i, (view) => resolveFlippedOnHires(view))
+  addEvents(logLines?.at(-1), drainedAbilityEvents(flipped, viewOf(next, i)))
 
   const lowestAfter = strictlyLowestScorerIndex(next)
   if (lowestBefore !== lowestAfter && logLines) {

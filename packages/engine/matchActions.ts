@@ -28,6 +28,7 @@
 
 import type { EffectChoices } from './cards/types'
 import { formatBreakdown } from './score'
+import { buildEffectChoices } from './hireChoices'
 import type { DismissTarget, HireFromDismissedTarget } from './hireChoices'
 import { applyMarketReset, canUseGridResetNow, canUseMarketReset, marketResetReturnedCards } from './bigButton'
 import {
@@ -48,6 +49,7 @@ import {
   runMatchPostFameHooks,
   resumeMatchFinalFlip,
   startMatchFinalFlip,
+  strictlyLowestScorerIndex,
 } from './match'
 import type { FinalFlipOutcome } from './match'
 import type { DeckPlacementTarget } from './match'
@@ -55,6 +57,8 @@ import { getSlot, posLabel } from './grid'
 import { hireCost } from './market'
 import { dismissCostFor, hasAnyLegalMarketAction, unencodableNote } from './phases'
 import { cardsById } from './setup'
+import { abilityEvents, actionEvent, addEvents, addEventsFirst, describeAbility, drainedAbilityEvents, leastFameEvents } from './logEvents'
+import type { LogEvent } from './logEvents'
 import type { EngineLogLine, Match, PlayerId } from './state'
 import { commitView, viewOf } from './state'
 import type { GridPos } from './types'
@@ -126,6 +130,11 @@ export function isPlayersTurn(match: Match, playerId: PlayerId): boolean {
   return match.shared.phase === 'market' && activePlayerId(match) === playerId
 }
 
+// The seats in the order they play this round.
+function turnOrderThisRound(match: Match): PlayerId[] {
+  return [...match.turnOrder.slice(match.firstPlayerIndex), ...match.turnOrder.slice(0, match.firstPlayerIndex)]
+}
+
 function assertTurn(match: Match, playerId: PlayerId, what: string): void {
   if (match.shared.phase !== 'market') {
     throw new IllegalActionError(`You can only ${what} during the Market phase.`)
@@ -155,8 +164,10 @@ function assertNothingOwed(match: Match, playerId: PlayerId, what: string): void
 // preserving whatever attribution the engine already worked out (a card
 // owner, or null for a genuinely table-wide event like market decay) —
 // never overwriting it.
-function forward(lines: EngineLogLine[], say: (text: string, who?: PlayerId | null) => void): void {
-  for (const l of lines) say(l.text, l.playerId)
+type Say = (text: string, who?: PlayerId | null, events?: LogEvent[]) => void
+
+function forward(lines: EngineLogLine[], say: Say): void {
+  for (const l of lines) say(l.text, l.playerId, l.events)
 }
 
 // endMarketTurn can, on the last seat's turn, run the 1-2 player market
@@ -165,7 +176,7 @@ function forward(lines: EngineLogLine[], say: (text: string, who?: PlayerId | nu
 // than at each of the three call sites (an explicit endTurn, the
 // auto-end in afterMarketAction, and the broke-seat skip loop in
 // afterTurnBoundary).
-function endTurnWithDecayLog(match: Match, playerId: PlayerId, say: (text: string, who?: PlayerId | null) => void): Match {
+function endTurnWithDecayLog(match: Match, playerId: PlayerId, say: Say): Match {
   const decayLines: EngineLogLine[] = []
   const next = endMarketTurn(match, playerId, decayLines)
   forward(decayLines, say)
@@ -181,7 +192,9 @@ export function applyMatchAction(match: Match, playerId: PlayerId, action: Match
   const logLines: LogLine[] = []
   const debugLines: string[] = []
   const round = match.shared.round
-  const say = (text: string, who: PlayerId | null = playerId) => logLines.push({ playerId: who, round, text })
+  const say: Say = (text, who = playerId, events) => {
+    logLines.push({ playerId: who, round, text, ...(events?.length ? { events } : {}) })
+  }
 
   // Validates the seat exists before anything else, so a bogus id fails
   // uniformly rather than deep inside a phase transform.
@@ -204,7 +217,11 @@ export function applyMatchAction(match: Match, playerId: PlayerId, action: Match
         // mistake, not a phase-machine bug.
         throw new IllegalActionError(err instanceof Error ? err.message : String(err))
       }
-      say(`${card.name}: dismissed ${target?.name ?? 'a card'}.`)
+      const index = playerIndex(match, playerId)
+      say(`${card.name}: dismissed ${target?.name ?? 'a card'}.`, playerId, [
+        ...(target ? abilityEvents(card.id, [{ kind: 'dismissed', cardId: target.id, cost: pending.cost }]) : []),
+        ...drainedAbilityEvents(match.players[index], viewOf(next, index)),
+      ])
       return { match: next, logLines, debugLines }
     }
 
@@ -220,10 +237,15 @@ export function applyMatchAction(match: Match, playerId: PlayerId, action: Match
         // selection is the player's mistake, not a phase-machine bug.
         throw new IllegalActionError(err instanceof Error ? err.message : String(err))
       }
+      const index = playerIndex(match, playerId)
+      const events = [
+        ...abilityEvents(card.id, describeAbility(viewOf(match, index), card, 'onHire', buildEffectChoices(pending.choice, action.selection))),
+        ...drainedAbilityEvents(match.players[index], viewOf(next, index)),
+      ]
       if (action.selection === 'skip') {
-        say(`${card.name}: declined.`)
+        say(`${card.name}: declined.`, playerId, events)
       } else {
-        say(`${card.name}: resolved its When-Hired ability.`)
+        say(`${card.name}: resolved its When-Hired ability.`, playerId, events)
       }
       if (next.shared.phase === 'market' && match.shared.phase === 'market') return afterMarketAction(next, playerId, logLines, debugLines, say)
       return { match: next, logLines, debugLines }
@@ -246,7 +268,8 @@ export function applyMatchAction(match: Match, playerId: PlayerId, action: Match
         throw new IllegalActionError(err instanceof Error ? err.message : String(err))
       }
       const card = cardId ? cards[cardId] : undefined
-      say(`hired ${card?.name ?? 'a card'} for ${price} fame.`)
+      const events = cardId ? [actionEvent('hire', viewOf(match, playerIndex(match, playerId)), cardId, price ?? 0, action.choices)] : []
+      say(`hired ${card?.name ?? 'a card'} for ${price} fame.`, playerId, events)
       if (card?.unencodable) say(unencodableNote(card))
       return afterMarketAction(next, playerId, logLines, debugLines, say)
     }
@@ -265,7 +288,7 @@ export function applyMatchAction(match: Match, playerId: PlayerId, action: Match
         throw new IllegalActionError(err instanceof Error ? err.message : String(err))
       }
       const card = cardId ? cards[cardId] : undefined
-      say(`dismissed ${card?.name ?? cardId} at ${posLabel(action.pos)} for ${cost} fame.`)
+      say(`dismissed ${card?.name ?? cardId} at ${posLabel(action.pos)} for ${cost} fame.`, playerId, cardId ? [actionEvent('dismiss', view, cardId, cost, action.choices)] : [])
       if (card?.unencodable) say(unencodableNote(card))
       return afterMarketAction(next, playerId, logLines, debugLines, say)
     }
@@ -289,6 +312,8 @@ export function applyMatchAction(match: Match, playerId: PlayerId, action: Match
         action.target.kind === 'toonDeck'
           ? `put ${name} back into the toon deck (reshuffled).`
           : `put ${name} into ${action.target.playerId}'s deck.`,
+        playerId,
+        abilityEvents(pending.cardId, [{ kind: 'placedInDeck', playerId: action.target.kind === 'toonDeck' ? null : action.target.playerId }]),
       )
       // The placement may have been the last thing standing between this seat
       // and the end of its turn.
@@ -316,7 +341,7 @@ export function applyMatchAction(match: Match, playerId: PlayerId, action: Match
         }
         const returned = marketResetReturnedCards(view)
         const next = commitView(match, index, applyMarketReset(view))
-        say(`used the Big Button: shuffled ${returned.length} market card(s) back into the toon deck and refilled.`)
+        say(`used the Big Button: shuffled ${returned.length} market card(s) back into the toon deck and refilled.`, playerId, [{ kind: 'bigButton', use: 'market' }])
         // The refill can leave the market short, which is an ordinary
         // (latched) depletion trigger — and the reset may equally have been
         // the last legal thing this seat could do, so run the usual tail.
@@ -334,6 +359,11 @@ export function applyMatchAction(match: Match, playerId: PlayerId, action: Match
       }
       const flipNotes: EngineLogLine[] = []
       const next = matchApplyGridReset(match, playerId, flipNotes, debugLines)
+      const fameAfter = next.players[index].fameGeneratedThisRound
+      addEventsFirst(flipNotes[0], [
+        { kind: 'bigButton', use: 'grid', fameBefore: view.fameGeneratedThisRound, fameAfter },
+        { kind: 'fame', fame: fameAfter },
+      ])
       forward(flipNotes, say)
       const scored = next.players[index].lastCheckFame
       if (scored) say(formatBreakdown(scored))
@@ -365,7 +395,9 @@ export function applyMatchAction(match: Match, playerId: PlayerId, action: Match
       } catch (err) {
         throw new IllegalActionError(err instanceof Error ? err.message : String(err))
       }
-      say(action.use ? 'used their Big Button — collecting their grid and flipping again.' : 'kept their Big Button.')
+      say(action.use ? 'used their Big Button — collecting their grid and flipping again.' : 'kept their Big Button.', playerId, [
+        { kind: 'bigButton', use: action.use ? 'grid' : 'kept' },
+      ])
 
       // Still collecting decisions from the seats after this one.
       if (next.shared.phase === 'gridReset') return { match: next, logLines, debugLines }
@@ -381,7 +413,7 @@ export function applyMatchAction(match: Match, playerId: PlayerId, action: Match
     case 'endTurn': {
       assertTurn(match, playerId, 'end your turn')
       assertNothingOwed(match, playerId, 'ending your turn')
-      say('ended their turn.')
+      say('ended their turn.', playerId, [{ kind: 'turnEnd', reason: 'done' }])
       const next = endTurnWithDecayLog(match, playerId, say)
       return afterTurnBoundary(next, logLines, debugLines)
     }
@@ -404,7 +436,7 @@ function advanceFlip(
   match: Match,
   logLines: LogLine[],
   debugLines: string[],
-  say: (text: string, who?: PlayerId | null) => void,
+  say: Say,
 ): MatchApplyResult {
   if (match.shared.phase === 'finalFlip') {
     const flipNotes: EngineLogLine[] = []
@@ -412,8 +444,15 @@ function advanceFlip(
     // Big Button decision; `outcome` is null in exactly that case and the
     // 'bigButtonDecision' handler above finishes it.
     const started = startMatchFinalFlip(match, flipNotes, debugLines)
+    addEventsFirst(flipNotes[0], [{ kind: 'roundStart', order: turnOrderThisRound(match), final: true }])
     forward(flipNotes, say)
-    if (!started.outcome) return { match: started.match, logLines, debugLines }
+    if (!started.outcome) {
+      // Paused on the Big Button: the scores so far are what it's decided on.
+      for (const p of started.match.players) {
+        addEvents(logLines.find((l) => l.playerId === p.playerId), [{ kind: 'fame', fame: p.fameGeneratedThisRound }])
+      }
+      return { match: started.match, logLines, debugLines }
+    }
     sayFinalFlipOutcome(started.outcome, say)
     return { match: started.outcome.match, logLines, debugLines }
   }
@@ -424,33 +463,43 @@ function advanceFlip(
 
   const flipNotes: EngineLogLine[] = []
   let next = runMatchFlip(match, flipNotes, debugLines)
+  addEventsFirst(flipNotes[0], [{ kind: 'roundStart', order: turnOrderThisRound(match) }])
   forward(flipNotes, say)
 
   next = runMatchCheckFame(next)
-  for (const p of next.players) {
-    if (p.lastCheckFame) say(formatBreakdown(p.lastCheckFame), p.playerId)
-  }
-
-  // NOT unconditional any more: runMatchCheckFame can hand back a 'gridReset'
-  // phase (the Big Button's RESET: GRID decision), and runMatchPostFameHooks
-  // asserts its own phase. The post-fame hooks still run — matchBigButtonDecision
-  // runs them once the decisions are in.
-  if (next.shared.phase === 'postFameHooks') next = runMatchPostFameHooks(next)
-  return { match: next, logLines, debugLines }
+  // The post-fame hooks run right away and log nothing, so what they do to a
+  // seat goes on that seat's scoring line.
+  const hooked = next.shared.phase === 'postFameHooks' ? runMatchPostFameHooks(next) : next
+  const lowest = strictlyLowestScorerIndex(next)
+  next.players.forEach((p, i) => {
+    if (!p.lastCheckFame) return
+    say(formatBreakdown(p.lastCheckFame), p.playerId, [
+      { kind: 'fame', fame: p.fameGeneratedThisRound },
+      ...(i === lowest ? leastFameEvents(p) : []),
+      ...drainedAbilityEvents(p, viewOf(hooked, i)),
+    ])
+  })
+  return { match: hooked, logLines, debugLines }
 }
 
 // The Final Flip's result lines. Shared because the Final Flip now has two
 // exits — straight through advanceFlip, or resumed after a Big Button
 // decision — and they must report identically.
-function sayFinalFlipOutcome(outcome: FinalFlipOutcome, say: (text: string, who?: PlayerId | null) => void): void {
+function sayFinalFlipOutcome(outcome: FinalFlipOutcome, say: Say): void {
   for (const s of outcome.scores) {
     const bonus = s.modifiers.map((m) => ` (+${m.amount} ${m.label})`).join('')
-    say(`Final Flip: ${s.total} fame${bonus}.`, s.playerId)
+    say(`Final Flip: ${s.total} fame${bonus}.`, s.playerId, [
+      { kind: 'finalScore', fame: s.total, bonus: s.modifiers.reduce((sum, m) => sum + m.amount, 0) },
+    ])
   }
   if (outcome.tiebreakRounds > 0) {
-    say(`Tied — ${outcome.tiebreakRounds} tiebreak re-flip${outcome.tiebreakRounds === 1 ? '' : 's'}.`, null)
+    say(`Tied — ${outcome.tiebreakRounds} tiebreak re-flip${outcome.tiebreakRounds === 1 ? '' : 's'}.`, null, [
+      { kind: 'tiebreak', flips: outcome.tiebreakRounds },
+    ])
   }
-  say(outcome.winners.length === 1 ? `${outcome.winners[0]} wins!` : `A shared win: ${outcome.winners.join(' and ')}.`, null)
+  say(outcome.winners.length === 1 ? `${outcome.winners[0]} wins!` : `A shared win: ${outcome.winners.join(' and ')}.`, null, [
+    { kind: 'winner', playerIds: outcome.winners },
+  ])
 }
 
 // After a hire/dismiss: match.ts closes a seat's turn on its own once their
@@ -466,7 +515,7 @@ function afterMarketAction(
   playerId: PlayerId,
   logLines: LogLine[],
   debugLines: string[],
-  say: (text: string, who?: PlayerId | null) => void,
+  say: Say,
 ): MatchApplyResult {
   const index = playerIndex(match, playerId)
   const me = match.players[index]
@@ -486,7 +535,10 @@ function afterMarketAction(
     // button and no actions left correctly falls through to false. The
     // separate `actionsRemaining <= 0` disjunct this used to carry is gone —
     // it would have ended the turn out from under an unspent button.
-    say(me.actionsRemaining <= 0 ? 'has no actions left — ending their turn.' : 'can no longer afford any Market action — ending their turn.')
+    const spent = me.actionsRemaining <= 0
+    say(spent ? 'has no actions left — ending their turn.' : 'can no longer afford any Market action — ending their turn.', playerId, [
+      { kind: 'turnEnd', reason: spent ? 'done' : 'broke' },
+    ])
     return afterTurnBoundary(endTurnWithDecayLog(match, playerId, say), logLines, debugLines)
   }
   return { match, logLines, debugLines }
@@ -504,9 +556,16 @@ function afterTurnBoundary(match: Match, logLines: LogLine[], debugLines: string
     const playerId = activePlayerId(current)
     const index = playerIndex(current, playerId)
     if (current.players[index].pendingPostMarketChoice || hasAnyLegalMarketAction(viewOf(current, index))) break
-    logLines.push({ playerId, round: current.shared.round, text: 'can no longer afford any Market action — ending their turn.' })
+    logLines.push({
+      playerId,
+      round: current.shared.round,
+      text: 'can no longer afford any Market action — ending their turn.',
+      events: [{ kind: 'turnEnd', reason: 'broke' }],
+    })
     const round = current.shared.round
-    current = endTurnWithDecayLog(current, playerId, (text, who = null) => logLines.push({ playerId: who, round, text }))
+    current = endTurnWithDecayLog(current, playerId, (text, who = null, events) =>
+      logLines.push({ playerId: who, round, text, ...(events?.length ? { events } : {}) }),
+    )
   }
   match = current
 
@@ -515,18 +574,23 @@ function afterTurnBoundary(match: Match, logLines: LogLine[], debugLines: string
   // Turn order for the round that's ending — firstPlayerIndex only rotates
   // to the NEXT round's first player inside runMatchCleanup itself
   // (match.ts), so it still names this round's first player here.
-  const order = [...match.turnOrder.slice(match.firstPlayerIndex), ...match.turnOrder.slice(0, match.firstPlayerIndex)]
-  const roundFame = order.map((playerId) => ({
+  const roundFame = turnOrderThisRound(match).map((playerId) => ({
     playerId,
     fame: match.players.find((p) => p.playerId === playerId)!.fameGeneratedThisRound,
   }))
   const next = runMatchCleanup(match)
   logLines.push({ playerId: null, round, text: `Round ${round} complete.`, roundFame })
   if (next.shared.criticsChoiceHolder && !match.shared.criticsChoiceHolder) {
-    logLines.push({ playerId: next.shared.criticsChoiceHolder, round, text: "takes the Critic's Choice card." })
+    logLines.push({ playerId: next.shared.criticsChoiceHolder, round, text: "takes the Critic's Choice card.", events: [{ kind: 'criticsChoice' }] })
   }
   if (next.shared.endgameTriggered && !match.shared.endgameTriggered) {
-    logLines.push({ playerId: null, round, text: 'The endgame is triggered — one Final Flip decides it.' })
+    const threshold = match.shared.fameToTriggerEndgame
+    logLines.push({
+      playerId: null,
+      round,
+      text: 'The endgame is triggered — one Final Flip decides it.',
+      events: [{ kind: 'endgame', playerIds: roundFame.filter((r) => r.fame >= threshold).map((r) => r.playerId), threshold }],
+    })
   }
   return { match: next, logLines, debugLines }
 }

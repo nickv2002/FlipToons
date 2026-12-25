@@ -180,7 +180,7 @@ export function App() {
                 return (
                   <LogDrawer
                     log={match.log.map((l) => ({
-                      round: l.round,
+                      ...l,
                       // Now that the protocol carries an actor, say who did it.
                       text: l.playerId ? `${match.lobby!.seats.find((s) => s.playerId === l.playerId)?.name ?? l.playerId}: ${l.text}` : l.text,
                       roundSummary: l.roundFame ? fameSummaryEntries(l.roundFame, fameLabels) : undefined,
@@ -188,6 +188,8 @@ export function App() {
                     debugLog={match.debugLog}
                     botDecisions={botDecisions}
                     currentRoundSummary={fameSummaryEntries(currentRoundFame, fameLabels)}
+                    players={match.lobby!.seats}
+                    touchMode={touchMode}
                     onClose={() => setLogOpen(false)}
                   />
                 )
@@ -262,6 +264,8 @@ export function App() {
                 [{ playerId: local.state.playerId, fame: local.state.fameGeneratedThisRound }],
                 new Map([[local.state.playerId, 'You']]),
               )}
+              players={[{ playerId: local.state.playerId, name: 'You' }]}
+              touchMode={touchMode}
               onClose={() => setLogOpen(false)}
             />
           )}

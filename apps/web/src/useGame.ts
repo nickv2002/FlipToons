@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { GameState, PlayerId, ResetEffect } from '../../../packages/engine/state'
+import type { LogEvent } from '../../../packages/engine/logEvents'
 import type { SoloDifficulty } from '../../../packages/engine/setup'
 import { formatNewGameLogLine } from '../../../packages/engine/setup'
 import type { Season } from '../../../packages/engine/cards/types'
@@ -21,6 +22,7 @@ export type LogEntry = {
   playerId?: PlayerId | null
   roundFame?: { playerId: PlayerId; fame: number }[]
   roundSummary?: FameSummaryEntry[]
+  events?: LogEvent[]
 }
 
 type SavedGame = { state: GameState; log: LogEntry[]; debugLog: LogEntry[] }
@@ -103,6 +105,7 @@ export function useGame() {
               text: line.text,
               playerId: line.playerId,
               roundFame: line.roundFame,
+              events: line.events,
             })),
           ]),
         )
@@ -147,7 +150,7 @@ export function useGame() {
           round: 1,
           text: formatNewGameLogLine(seed, season, bigButton, difficulty),
         },
-        ...logLines.map((line) => ({ round: next.round, text: line.text, playerId: line.playerId, roundFame: line.roundFame })),
+        ...logLines.map((line) => ({ round: next.round, text: line.text, playerId: line.playerId, roundFame: line.roundFame, events: line.events })),
       ]),
     )
     setDebugLog(capLog(debugLines.map((text) => ({ round: next.round, text }))))

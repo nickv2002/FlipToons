@@ -6,7 +6,7 @@
 //   bun run packages/engine/ai/bench-value-net.ts net-extreme mc-extreme 24 1,2 2
 //
 // Bots: net-<difficulty>, mc-<difficulty>, fair-<difficulty> (mc without
-// seeing the real upcoming cards), or net:<noise>x<samples>.
+// seeing the real upcoming cards), or net:<noise>x<samples>[x<lookahead>].
 // Pass a different firstSeed to add fresh deals to an earlier run.
 // An even match scores 1/seats: 50% at 2, 33% at 3, 25% at 4.
 import type { Season } from '../cards/types'

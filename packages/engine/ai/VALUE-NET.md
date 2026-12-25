@@ -59,6 +59,12 @@ Big Button matches, with the `-button` networks (add `grid` or `market` as the l
 
 The 12-game cells say little alone; go by the last column. The peeking helps `mc-extreme` most with the grid reset, where it sees the exact cards it would flip. Against `fair-extreme` there, at 2 seats in season 2, the network won 85.0% ±15.6 (20 games).
 
+## Planning the turn
+
+Extreme also plays out up to two more of its own moves this turn before judging a candidate (`lookahead` in `scoreWithNet`). It's a small gain: averaged over all eighteen networks, about 1.5 points more wins than judging each move alone (1,000 games each, 4.7 standard errors above even). It is skipped while a Big Button move is on offer, because a reset can't be judged the same way. The Monte Carlo tables above were measured without it.
+
+`both-p4-button.bin` was then trained for another 120,000 games from its first version, at a quarter of the learning rate. That beat the first version 27.2% to an even 25% (5,000 games). The Monte Carlo table above used the first version.
+
 ## Difficulty
 
 Easier levels add random error to each move's score (in log-odds) before picking. The settings are in `NET_DIFFICULTY` (`index.ts`). The bot is very sensitive to it. Against the full-strength bot at 2 seats (200 games per season choice):

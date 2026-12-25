@@ -25,7 +25,7 @@ export const NET_DIFFICULTY: Record<MatchDifficulty, Omit<NetOptions, 'rng'>> = 
   easy: { noise: 0.55 },
   normal: { noise: 0.35 },
   hard: { noise: 0.15 },
-  extreme: { samples: 8 },
+  extreme: { samples: 8, lookahead: 2 },
 }
 
 // `at` must already be at a real decision for the bot (prepareMatchDecision).

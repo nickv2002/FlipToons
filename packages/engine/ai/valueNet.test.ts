@@ -96,6 +96,22 @@ describe('scoreMatchWithNet', () => {
     }
   })
 
+  test('looking ahead only changes moves that leave the turn open', async () => {
+    const weights = await loadWeights(1, 2)
+    let changed = 0
+    for (let seed = 1; seed <= 10; seed++) {
+      const { match, seat } = atMarket(seed)
+      const scores = (lookahead: number) => new Map(scoreWithNet(weights, match, seat, { rng: makeRng(5), lookahead }).map((c) => [JSON.stringify(c.action), c.score]))
+      const now = scores(0)
+      const ahead = scores(2)
+      expect(ahead.size).toBe(now.size)
+      const end = JSON.stringify({ kind: 'endMarket' })
+      expect(ahead.get(end)).toBe(now.get(end)!)
+      for (const [action, score] of ahead) if (score !== now.get(action)) changed++
+    }
+    expect(changed).toBeGreaterThan(0)
+  })
+
   test('finishes a full game at every table size', async () => {
     for (const seats of SEATS) {
       const weights = await loadWeights(1, seats)

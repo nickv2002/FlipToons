@@ -151,6 +151,7 @@ export type NetOptions = {
   rng: Rng
   samples?: number // re-deals averaged per candidate, smoothing over which card a refill happens to reveal
   chanceSamples?: number // the same, for Big Button moves, whose whole result is a fresh deal
+  lookahead?: number // how many of its own following moves this turn to play out before judging a candidate
   noise?: number // stddev added to each score's log-odds — how the easier difficulties are made
 }
 
@@ -165,21 +166,32 @@ export function valueFor(weights: Float32Array, match: Match, seatIndex: number)
   return winnerId === null ? 1 / match.players.length : winnerId === match.players[seatIndex]!.playerId ? 1 : 0
 }
 
+// The best position this seat can reach by carrying on with its turn. Each move
+// is chosen knowing which refill the one before revealed, as in a real turn.
+function valueAfterTurn(weights: Float32Array, match: Match, seatId: PlayerId, seatIndex: number, lookahead: number): number {
+  const next = lookahead === 0 || match.shared.phase === 'ended' ? [] : buildMatchAdapter(seatId).legalCandidates(match).filter((action) => !isMostlyLuck(action))
+  if (next.length === 0) return valueFor(weights, match, seatIndex)
+  return Math.max(...next.map((action) => valueAfterTurn(weights, applyMatchAction(match, seatId, action).match, seatId, seatIndex, lookahead - 1)))
+}
+
 const logit = (p: number) => Math.log(p / (1 - p))
 const gaussian = (rng: Rng) => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng())
 
 // Highest first; ties keep legalCandidates' order, same as core.ts. `match`
 // must already be at a real decision for this seat.
-export function scoreWithNet(weights: Float32Array, match: Match, seatId: PlayerId, { rng, samples = 1, chanceSamples = 100, noise = 0 }: NetOptions): ScoredAction<MatchAction>[] {
+export function scoreWithNet(weights: Float32Array, match: Match, seatId: PlayerId, { rng, samples = 1, chanceSamples = 100, lookahead = 0, noise = 0 }: NetOptions): ScoredAction<MatchAction>[] {
   const candidates = buildMatchAdapter(seatId).legalCandidates(match)
   if (candidates.length === 1) return [{ action: candidates[0]!, score: NaN }] // nothing to compare it against
   const seatIndex = match.players.findIndex((p) => p.playerId === seatId)
+  // A reset is judged without looking ahead, so while one is on offer the other
+  // moves are too. Otherwise they'd have an unfair edge.
+  const depth = candidates.some(isMostlyLuck) ? 0 : lookahead
   const totals = candidates.map(() => 0)
   const counts = candidates.map((action) => (isMostlyLuck(action) ? Math.max(samples, chanceSamples) : samples))
   for (let s = 0; s < Math.max(...counts); s++) {
     const dealt = hideUnseen(match, rng) // one deal shared by every candidate, so luck cancels out of the comparison
     candidates.forEach((action, i) => {
-      if (s < counts[i]!) totals[i]! += valueFor(weights, applyMatchAction(dealt, seatId, action).match, seatIndex)
+      if (s < counts[i]!) totals[i]! += valueAfterTurn(weights, applyMatchAction(dealt, seatId, action).match, seatId, seatIndex, depth)
     })
   }
   return candidates

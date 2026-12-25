@@ -18,7 +18,7 @@ export type ValueNetBenchResult = { score: number | null; msA: number; decisions
 const MAX_STEPS = 3000
 
 // 'net-hard' = the shipped network bot at that difficulty; 'net:0.5x2' = noise
-// 0.5, 2 samples; 'mc-hard' = the Monte Carlo search at that difficulty, which
+// 0.5, 2 samples ('net:0x8x2' also looks 2 moves ahead); 'mc-hard' = the Monte Carlo search at that difficulty, which
 // sees the real upcoming cards; 'fair-hard' = the same search with the hidden
 // cards re-dealt for every playout.
 function choose(spec: string, weights: Float32Array, match: Match, seat: PlayerId, rng: Rng): MatchAction {
@@ -34,8 +34,8 @@ function choose(spec: string, weights: Float32Array, match: Match, seat: PlayerI
     return legal[totals.indexOf(Math.max(...totals))]!
   }
   if (spec.startsWith('net-')) return scoreWithNet(weights, match, seat, { rng, ...NET_DIFFICULTY[spec.slice(4) as MatchDifficulty] })[0]!.action
-  const [noise, samples] = spec.slice('net:'.length).split('x').map(Number)
-  return scoreWithNet(weights, match, seat, { rng, noise, samples: samples ?? 1 })[0]!.action
+  const [noise, samples, lookahead] = spec.slice('net:'.length).split('x').map(Number)
+  return scoreWithNet(weights, match, seat, { rng, noise, samples: samples ?? 1, lookahead })[0]!.action
 }
 
 async function runGame({ seed, season, seats, a, b, seatOfA, bigButton }: ValueNetBenchTask): Promise<ValueNetBenchResult> {

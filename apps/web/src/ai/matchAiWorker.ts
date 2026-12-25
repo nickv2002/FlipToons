@@ -1,8 +1,8 @@
 // Browser Web Worker running the bots off the main thread, so a bot's turn
 // doesn't freeze the UI. Matches are played by the value network
 // (packages/engine/ai/valueNet.ts), which answers in milliseconds. The Monte
-// Carlo search described below only steps in if the network's weights can't be
-// downloaded. Vite ships this natively via
+// Carlo search described below only steps in on the production site, if the
+// network's weights can't be downloaded (SEARCH_FALLBACK). Vite ships this natively via
 // `new Worker(new URL('./matchAiWorker.ts', import.meta.url), { type:
 // 'module' })` — no bundler config needed (Vite 6). Same idea as
 // packages/engine/ai/bench-match-worker.ts (a Bun worker for the offline
@@ -107,6 +107,10 @@ async function scoreCandidatesInParallel(at: Match, botSeatId: PlayerId, candida
   return scores
 }
 
+// Beta and local dev play the network or show an error, so a game there is
+// never quietly played by the old bot.
+const SEARCH_FALLBACK = location.hostname === 'fliptoons.win'
+
 type Decision = { action: MatchAction; candidates: { action: MatchAction; score: number }[]; market: Market }
 
 async function chooseWithNet(match: Match, botSeatId: PlayerId, difficulty: MatchDifficulty): Promise<Decision> {
@@ -152,10 +156,11 @@ async function chooseBestMatchActionParallel(match: Match, botSeatId: PlayerId, 
 self.onmessage = (event) => {
   const { match, botSeatId, difficulty, requestId } = event.data
   const search = () => chooseBestMatchActionParallel(match, botSeatId, difficulty)
-  // The network's weights are a separate download. If that fails, a slower
-  // bot beats a stalled table.
+  // The network's weights are a separate download. In production, a slower bot
+  // beats a stalled table if that fails.
   const decision = supportsValueNet(match)
     ? chooseWithNet(match, botSeatId, difficulty).catch((e) => {
+        if (!SEARCH_FALLBACK) throw e
         console.warn('Bot network unavailable, using search instead:', e)
         return search()
       })

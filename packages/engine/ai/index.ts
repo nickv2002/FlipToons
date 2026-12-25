@@ -1,7 +1,7 @@
 // Public surface of the AI. Two bots live here:
 //   - the value network (valueNet.ts) plays every match: scoreMatchWithNet below.
-//   - the Monte Carlo search (core.ts, over matchAdapter.ts) is the fallback if
-//     the network's weights can't be downloaded.
+//   - the Monte Carlo search (core.ts, over matchAdapter.ts) is a benchmark,
+//     and production's fallback if the network's weights can't be downloaded.
 // Solo has no bot: it's one player against the deck running out.
 import type { MatchAction } from '../matchActions'
 import { makeRng } from '../rng'

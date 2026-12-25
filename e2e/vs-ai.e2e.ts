@@ -39,6 +39,31 @@ test.describe('bots', () => {
     await human.page.context().close()
   })
 
+  test("a bot whose network can't be downloaded says so, and plays on after a refresh", async ({ browser }) => {
+    const human = await openPlayer(browser, 'Ana')
+    await human.page.context().route('**/*.bin*', (route) => route.abort())
+
+    await hostRoom(human, { seed: '11' })
+    await human.page.getByTestId('add-bot').click()
+    await human.page.getByTestId('start-game').click()
+    await settleToMarket([human])
+
+    // Whoever goes first, the bot is stuck by the time the human has passed.
+    const error = human.page.getByTestId('ai-error')
+    const endTurn = human.page.locator('[data-testid="end-turn"]:enabled')
+    await expect(error.or(endTurn)).toBeVisible()
+    if (!(await error.isVisible())) await endTurn.click()
+    await expect(error).toContainText('Refresh the page to try again')
+
+    await human.page.context().unroute('**/*.bin*')
+    await human.page.reload()
+    await expect(human.page.getByTestId('opponent-boards')).toBeVisible()
+    await expect(error).toBeHidden()
+    await expect(endTurn).toBeVisible({ timeout: 20_000 })
+
+    await human.page.context().close()
+  })
+
   test('two bots at different difficulties get distinct names and both take turns', async ({ browser }) => {
     const human = await openPlayer(browser, 'Ana')
 

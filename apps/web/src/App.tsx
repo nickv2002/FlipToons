@@ -136,7 +136,7 @@ export function App() {
             anything went wrong at all. */}
         {botError && (
           <p className="app__error" data-testid="ai-error">
-            The bot hit an error and couldn't move: {botError}
+            The bot hit an error and couldn't move ({botError}). Refresh the page to try again.
           </p>
         )}
 

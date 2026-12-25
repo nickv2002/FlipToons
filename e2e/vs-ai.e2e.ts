@@ -103,15 +103,10 @@ test.describe('bots', () => {
     await human.page.context().close()
   })
 
-  // Under both reset effects, and played by the network: the Monte Carlo
-  // fallback would finish these games too, only slower, so it's ruled out by
-  // name.
   for (const bigButton of ['grid', 'market'] as const) {
     test(`a bot plays a full Big Button game (reset ${bigButton})`, async ({ browser }) => {
       const human = await openPlayer(browser, 'Ana')
-      const warnings: string[] = []
       const weights: string[] = []
-      human.page.on('console', (m) => m.type() === 'warning' && warnings.push(m.text()))
       human.page.on('response', (res) => res.url().includes('.bin') && weights.push(res.url()))
 
       await hostRoom(human, { bigButton, season: 1 })
@@ -125,7 +120,6 @@ test.describe('bots', () => {
 
       await expect(human.page.getByTestId('game-over')).toBeVisible()
       expect(tally.errors.filter((e) => e.toLowerCase().includes('server error'))).toEqual([])
-      expect(warnings.filter((w) => w.includes('Bot network unavailable'))).toEqual([])
       expect(weights.some((url) => url.includes('match-bot'))).toBe(true)
 
       await human.page.context().close()

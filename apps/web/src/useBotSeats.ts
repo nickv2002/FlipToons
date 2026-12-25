@@ -22,11 +22,11 @@ export type BotDecisionRecord = {
 }
 
 // Mirrors packages/engine/ai/matchAdapter.ts's legalCandidates just enough to
-// answer "is it worth spawning a search right now" — the actual decision
+// answer "is it worth asking the bot right now" — the actual decision
 // (including the exact same ordering: a seat's own simultaneous prompt
-// before any turn-gated phase) is left entirely to chooseBestMatchAction
-// inside the worker, which re-derives it from the authoritative Match. This
-// is a cheap gate, not a second implementation of the engine's rules.
+// before any turn-gated phase) is left entirely to the worker, which
+// re-derives it from the authoritative Match. This is a cheap gate, not a
+// second implementation of the engine's rules.
 function isBotDecisionPending(match: Match, botSeatId: string): boolean {
   if (match.shared.phase === 'ended') return false
   const player = match.players.find((p) => p.playerId === botSeatId)

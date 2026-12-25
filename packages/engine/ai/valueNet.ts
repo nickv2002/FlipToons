@@ -250,10 +250,6 @@ export function scoreWithNet(weights: Float32Array, match: Match, seatId: Player
     .sort((a, b) => b.score - a.score)
 }
 
-export function supportsValueNet(match: Match): boolean {
-  return match.players.length >= 2 && match.players.length <= MAX_SEATS
-}
-
 // Weights file: one float32 scale, then every weight as an int16 multiple of it.
 export function encodeWeights(weights: Float32Array): Uint8Array {
   const scale = weights.reduce((max, w) => Math.max(max, Math.abs(w)), 0) / 32767

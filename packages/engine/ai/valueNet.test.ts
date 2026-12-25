@@ -6,7 +6,7 @@ import type { Season } from '../cards/types'
 import type { Match } from '../state'
 import { NET_DIFFICULTY, prepareMatchDecision, scoreMatchWithNet } from './index'
 import { buildMatchAdapter } from './matchAdapter'
-import { BUTTON_BASE, decodeWeights, encodeWeights, featuresOf, hideUnseen, INPUTS, loadWeights, playOut, scoreWithNet, supportsValueNet, TABLE_SIZE_BASE, WEIGHTS } from './valueNet'
+import { BUTTON_BASE, decodeWeights, encodeWeights, featuresOf, hideUnseen, INPUTS, loadWeights, playOut, scoreWithNet, TABLE_SIZE_BASE, WEIGHTS } from './valueNet'
 
 const SEATS = [2, 3, 4]
 
@@ -138,10 +138,6 @@ describe('scoreMatchWithNet', () => {
 })
 
 describe('Big Button', () => {
-  test('is supported under both reset effects', () => {
-    for (const bigButton of [null, 'grid', 'market'] as const) expect(supportsValueNet(buildNewMatch(1, 2, 1, { bigButton }))).toBe(true)
-  })
-
   test('a spent button changes its inputs', () => {
     for (const bigButton of ['grid', 'market'] as const) {
       const match = buildNewMatch(3, 3, 1, { bigButton })

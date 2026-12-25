@@ -252,6 +252,9 @@ test('phone: cards in flight and the settings panel fit 320px', async ({ browser
 
   await passUntil(page, async () => (await page.getByTestId('flights').count()) > 0)
   expect(await overflow()).toBe(0)
+  // The turn banner changes height under the header, and the browser then moves
+  // scrollY itself to keep the board still. Only the app's own scrolling matters.
+  await page.addStyleTag({ content: 'html { overflow-anchor: none }' })
   const scrolled = await page.evaluate(() => window.scrollY)
   await expect(page.getByTestId('flights')).toHaveCount(0)
   expect(await page.evaluate(() => window.scrollY)).toBe(scrolled)

@@ -38,7 +38,7 @@ function mintRoomCode(): string {
 
 // Same-origin in production (the Worker serves apps/web's own build), so
 // these headers are inert there. In local dev, apps/web runs on Vite's own
-// port (5173) while apps/worker runs separately under `wrangler dev` (8787)
+// port (5173) while apps/worker runs separately under `cf dev` (8787)
 // — a genuine cross-origin POST, which a WebSocket handshake never was
 // subject to but `fetch()` is. Permissive rather than allowlisted: there's
 // no session cookie or credential this endpoint could leak, only the ability

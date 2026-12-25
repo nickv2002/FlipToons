@@ -6,4 +6,5 @@
 # client side. Use scripts/play.sh to start both together.
 set -euo pipefail
 cd "$(dirname "$0")/../apps/worker"
-exec bunx wrangler dev
+# --bypass-lock: Vite otherwise refuses a second dev server for this checkout (say, during `make e2e`).
+exec bunx cf dev --bypass-lock

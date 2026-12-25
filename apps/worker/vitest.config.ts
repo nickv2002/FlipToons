@@ -7,5 +7,5 @@ import { defineConfig } from 'vitest/config'
 // doesn't have. Same reason e2e/*.e2e.ts isn't *.spec.ts.
 export default defineConfig({
   test: { include: ['**/*.vitest.ts'] },
-  plugins: [cloudflareTest({ wrangler: { configPath: './wrangler.jsonc' } })],
+  plugins: [cloudflareTest({ config: true })],
 })

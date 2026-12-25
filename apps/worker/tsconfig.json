@@ -4,7 +4,8 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ESNext"],
-    "types": ["./worker-configuration.d.ts", "@cloudflare/vitest-plugin/types"],
+    "types": ["@cloudflare/vitest-plugin/types"],
+    "allowImportingTsExtensions": true,
     "strict": true,
     "noUncheckedIndexedAccess": false,
     "skipLibCheck": true,
@@ -13,5 +14,5 @@
     "resolveJsonModule": true,
     "noEmit": true
   },
-  "include": ["."]
+  "include": [".", ".cloudflare/types/index.d.ts"]
 }

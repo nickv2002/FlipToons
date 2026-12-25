@@ -33,7 +33,10 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [
     {
-      command: `bunx wrangler dev --port ${WORKER_PORT} --inspector-port ${WORKER_PORT + 1000}`,
+      command: `bunx cf dev --port ${WORKER_PORT} --strictPort --bypass-lock`,
+      env: { WORKER_INSPECTOR_PORT: String(WORKER_PORT + 1000) },
+      // cf runs Vite in its own process group: the default SIGKILL would leave it running and hang the run.
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
       cwd: 'apps/worker',
       port: WORKER_PORT,
       reuseExistingServer: !process.env.CI,

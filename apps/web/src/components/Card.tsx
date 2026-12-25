@@ -140,7 +140,7 @@ function joinNodes(nodes: ReactNode[], separator: string): ReactNode {
   return nodes.flatMap((n, i) => (i === 0 ? [n] : [separator, n]))
 }
 
-function CardIcon({ id }: { id: string }) {
+export function CardIcon({ id }: { id: string }) {
   if (hasVendoredIcon(id)) {
     return <img className="card__icon" src={vendoredIconUrl(id)} alt="" aria-hidden="true" />
   }

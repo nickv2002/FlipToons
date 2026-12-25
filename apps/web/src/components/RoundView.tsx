@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { GameState } from '../../../../packages/engine/state'
 import { cardsById } from '../../../../packages/engine/setup'
 import { getSlot } from '../../../../packages/engine/grid'
@@ -9,6 +9,7 @@ import type { CardId, EffectChoices } from '../../../../packages/engine/cards/ty
 import { computePendingChoice, buildEffectChoices } from '../../../../packages/engine/hireChoices'
 import type { PendingChoice } from '../../../../packages/engine/hireChoices'
 import { roundFameLookup } from '../../../../packages/engine/score'
+import { useFreshDeal } from '../dealAnimation'
 import { BoardPane } from './BoardPane'
 import { ConfettiBurst } from './ConfettiBurst'
 import { CounterChip } from './CounterChip'
@@ -16,7 +17,7 @@ import { FamePill } from './FamePill'
 import { Market } from './Market'
 import { ChoicePrompt } from './ChoicePrompt'
 import { EffectChoicePrompt, type EffectChoiceSelection } from './EffectChoicePrompt'
-import { CardListOverlay } from './CardListOverlay'
+import { CardListOverlay, sortedForDisplay } from './CardListOverlay'
 import { CardZoomSheet, type ZoomRequest } from './CardZoomSheet'
 
 const cards = cardsById()
@@ -98,17 +99,6 @@ export function RoundView({
   const [hireWarning, setHireWarning] = useState<HireWarning | null>(null)
   const [zoomRequest, setZoomRequest] = useState<ZoomRequest | null>(null)
 
-  // The deal-in animation should play once per round's Flip, not every time
-  // the grid re-renders — resolving a Butterfly/Panther dismiss-choice prompt
-  // unmounts and remounts this whole subtree (see the `pending` branch
-  // below), which would otherwise replay it. `state.round` only changes once
-  // per Flip, so it's the signal for "this is actually a fresh deal."
-  const animatedRoundRef = useRef<number | null>(null)
-  const isFreshDeal = animatedRoundRef.current !== state.round
-  useEffect(() => {
-    animatedRoundRef.current = state.round
-  }, [state.round])
-
   // Per-card "fame generated this round" badges. state.lastCheckFame is
   // already the frozen Check-Fame-time snapshot fameGeneratedThisRound is
   // computed from — reusing it means a dismissed card's badge just
@@ -179,6 +169,9 @@ export function RoundView({
   // comment), since endMarketPhase can pause mid-sequence outside any
   // hire/dismiss action and must survive a page reload.
   const alligatorChoice = state.pendingPostMarketChoice
+  // At a table MatchView draws this prompt itself, in every phase.
+  const onHireChoice = myPlayerId === undefined ? state.pendingOnHireChoice : null
+  const isFreshDeal = useFreshDeal(state.round, !!(pending || hireWarning || alligatorChoice || onHireChoice))
   function resolveAlligatorChoice(selection: EffectChoiceSelection) {
     if (!alligatorChoice || selection === 'skip') return
     const target = selection as { pos: GridPos; index: number }
@@ -191,7 +184,7 @@ export function RoundView({
         <CardListOverlay title="Dismissed cards" cardIds={state.dismissed} cards={cards} onClose={() => setListOverlay(null)} />
       )}
       {listOverlay === 'deck' && (
-        <CardListOverlay title="Remaining deck" cardIds={state.deck} cards={cards} onClose={() => setListOverlay(null)} />
+        <CardListOverlay title="Remaining deck" cardIds={sortedForDisplay(state.deck, cards)} cards={cards} onClose={() => setListOverlay(null)} />
       )}
     </>
   )
@@ -211,6 +204,7 @@ export function RoundView({
         </button>
         <div className="round-view__phase round-view__phase--market">
           <BoardPane
+            playerId={state.playerId}
             title="Final grid"
             grid={state.finalGrid ?? state.grid}
             cards={cards}
@@ -242,15 +236,14 @@ export function RoundView({
           GridResetRisk showing what pressing it gives up. */}
       {/* A Snake-stacked card's own onHire choice (Panther's mandatory
           dismissChosenGridCard, Raccoon's optional hireFromDismissed — see
-          state.ts's PendingOnHireChoice) pauses BEFORE the Market phase
-          opens: unlike every prompt below, `state.phase` is still
-          'postFameHooks' here, not 'market' — advanceThroughPassthroughPhases
-          (actions.ts) stops the auto-cascade right at this pause. */}
-      {state.phase === 'postFameHooks' && state.pendingOnHireChoice && (
+          state.ts's PendingOnHireChoice) usually pauses BEFORE the Market
+          phase opens, with `state.phase` still 'postFameHooks'. After a
+          RESET: GRID re-flip it comes up mid-Market instead. */}
+      {onHireChoice && (
         <fieldset className="round-view__controls" disabled={controlsDisabled}>
           <EffectChoicePrompt
-            cardName={cards[state.pendingOnHireChoice.cardId].name}
-            choice={state.pendingOnHireChoice.choice}
+            cardName={cards[onHireChoice.cardId].name}
+            choice={onHireChoice.choice}
             cards={cards}
             fame={state.fame}
             market={state.market.slots}
@@ -270,7 +263,7 @@ export function RoundView({
           />
         </fieldset>
       )}
-      {state.phase === 'market' && !alligatorChoice && !pending && hireWarning && (
+      {state.phase === 'market' && !onHireChoice && !alligatorChoice && !pending && hireWarning && (
         <fieldset className="round-view__controls" disabled={controlsDisabled}>
           <div className="hire-warning">
             <p className="hire-warning__prompt">
@@ -305,7 +298,7 @@ export function RoundView({
       {/* Deliberately REPLACES the board+market block rather than rendering
           beside it: a live market next to a pending mandatory choice would let
           a player hire into a guaranteed engine rejection. */}
-      {state.phase === 'market' && !alligatorChoice && !pending && (
+      {state.phase === 'market' && !onHireChoice && !alligatorChoice && !pending && (
         <div className="round-view__phase round-view__phase--market">
           {/* The chips in BoardPane's own heading (deck, dismissed pile, Big
               Button state) sit OUTSIDE this fieldset on purpose — looking at
@@ -313,11 +306,13 @@ export function RoundView({
               while this player's controls are disabled. Only the Grid itself
               (inside BoardPane) is gated by controlsDisabled. */}
           <BoardPane
+            playerId={state.playerId}
             title="Your grid"
             grid={state.grid}
             cards={cards}
             deckCount={state.deck.length}
-            dismissEntries={listDismissEntries(state)}
+            // An unused Big Button keeps the turn open with no actions left.
+            dismissEntries={state.actionsRemaining > 0 ? listDismissEntries(state) : []}
             onDismiss={(pos: GridPos, index: number) => handleDismiss(pos, index)}
             fame={state.fame}
             dismissedCount={state.dismissed.length}
@@ -339,7 +334,7 @@ export function RoundView({
               cards={cards}
               fame={state.fame}
               animateDeal={isFreshDeal}
-              onHire={(slotIndex) => handleHire(slotIndex)}
+              onHire={state.actionsRemaining > 0 ? handleHire : undefined}
               touchMode={touchMode}
               onZoom={setZoomRequest}
             />
@@ -381,7 +376,7 @@ function MarketHeading({ state, interactive }: { state: GameState; interactive: 
             <CounterChip label="Actions remaining" value={state.actionsRemaining} tone="accent" />
           </>
         )}
-        <CounterChip label="Toon deck" value={state.toonDeck.length} title="Cards left in the toon deck the market refills from" />
+        <CounterChip label="Toon deck" animKey="toon-deck" value={state.toonDeck.length} title="Cards left in the toon deck the market refills from" />
       </div>
     </div>
   )

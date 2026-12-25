@@ -758,7 +758,7 @@ export class RoomDurableObject extends DurableObject<Env> {
     // phase from opening for anyone until EVERY seat that owes one has
     // answered, so the question is "is any owing seat empty", not "who is
     // the one owing seat".
-    const owing = room.match.players.filter((p) => p.pendingPostFameChoice)
+    const owing = room.match.players.filter((p) => p.pendingPostFameChoice || p.pendingOnHireChoice)
     if (owing.length > 0) {
       for (const p of owing) {
         const seat = room.seats.find((s) => s.playerId === p.playerId)
@@ -818,6 +818,10 @@ export class RoomDurableObject extends DurableObject<Env> {
       if (player.pendingPostFameChoice) {
         const option = player.pendingPostFameChoice.options[0]
         action = { kind: 'resolvePostFameChoice', pos: option.pos, index: option.index }
+      } else if (player.pendingOnHireChoice) {
+        const { choice } = player.pendingOnHireChoice
+        const first = choice.options[0]!
+        action = { kind: 'resolvePendingOnHireChoice', selection: !choice.mandatory ? 'skip' : typeof first === 'number' ? [first] : first }
       } else if (player.pendingDeckPlacement) {
         action = { kind: 'resolveDeckPlacement', target: { kind: 'toonDeck' } }
       } else if (player.pendingPostMarketChoice) {
@@ -838,6 +842,9 @@ export class RoomDurableObject extends DurableObject<Env> {
 
       try {
         const { match, logLines: applied, debugLines: appliedDebug } = applyMatchAction(room.match, seat.playerId, action)
+        for (const e of applied.flatMap((l) => (l.playerId === seat.playerId ? (l.events ?? []) : []))) {
+          if (e.kind === 'turnEnd') e.reason = 'skipped'
+        }
         const advanced = advanceSharedPhases(match, applied, appliedDebug)
         room.match = advanced
         room.log.push(...applied)

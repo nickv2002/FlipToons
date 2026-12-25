@@ -31,6 +31,7 @@ import { buildEffectChoices, computePendingChoice } from './hireChoices'
 // table is static (setup.ts memoizes it now), so a module-level const is the
 // same value every one of those calls produced.
 const cards = cardsById()
+import { abilityEvents } from './logEvents'
 import type { EngineLogLine, GameState, PostMarketCandidate } from './state'
 import type { Grid, GridPos } from './types'
 
@@ -280,6 +281,15 @@ function drainPendingOnHireCards(state: GameState): GameState {
   return { ...next, pendingOnHireCardIds: [] }
 }
 
+// The same queue after an in-round RESET: GRID, whose re-flip can stack a card
+// under a Snake just like the round's own Flip. There is no postFameHooks left
+// to drain it this round, and leaving it for the next one resolves the ability
+// a round late, on a card that may be gone by then (the Pig threw). A choice
+// pauses here with `phase` still 'market'.
+export function resolveFlippedOnHires(state: GameState): GameState {
+  return drainPendingOnHireCards(state)
+}
+
 // The shared "open the Market phase" rewrite both runPostFameHooks and
 // resolvePostFameChoice perform once postFameHooks/pendingOnHireCardIds have
 // fully drained with no pause — actionsRemaining dealt out, pendingOnHireChoice
@@ -440,6 +450,8 @@ export function resolvePendingOnHireChoice(
 
   const drained = drainPendingOnHireCards(applied)
   if (drained.pendingOnHireChoice) return drained
+  // Already open when an in-round RESET: GRID raised this (resolveFlippedOnHires).
+  if (drained.phase === 'market') return drained
   return openMarketAfterPostFameHooks(drained)
 }
 
@@ -1002,7 +1014,7 @@ function applyPostMarketCandidates(state: GameState, candidates: PostMarketCandi
       const grid = cloneGrid(next.grid)
       const removedId = removeCardRaw(grid, c.pos, c.index)
       next = { ...next, grid, dismissed: [...next.dismissed, removedId] }
-      logLines?.push({ playerId: state.playerId, text: `Dismissed ${cards[removedId].name} at ${posLabel(c.pos)} (${cards[c.cardId].name}).` })
+      logLines?.push({ playerId: state.playerId, text: `Dismissed ${cards[removedId].name} at ${posLabel(c.pos)} (${cards[c.cardId].name}).`, events: abilityEvents(c.cardId, [{ kind: 'dismissed', cardId: removedId, cost: 0 }]) })
     } else if (c.hook.kind === 'dismissAdjacentRight') {
       const rightPos = adjacentRightPos(next.grid, c.pos)
       if (!rightPos) continue
@@ -1040,7 +1052,7 @@ function applyPostMarketCandidates(state: GameState, candidates: PostMarketCandi
       const grid = cloneGrid(next.grid)
       const removedId = removeCardRaw(grid, target.pos, target.index)
       next = { ...next, grid, dismissed: [...next.dismissed, removedId] }
-      logLines?.push({ playerId: state.playerId, text: `Dismissed ${cards[removedId].name} at ${posLabel(target.pos)} (${cards[c.cardId].name} at ${posLabel(c.pos)}).` })
+      logLines?.push({ playerId: state.playerId, text: `Dismissed ${cards[removedId].name} at ${posLabel(target.pos)} (${cards[c.cardId].name} at ${posLabel(c.pos)}).`, events: abilityEvents(c.cardId, [{ kind: 'dismissed', cardId: removedId, cost: 0 }]) })
     } else if (c.hook.kind === 'dismissLowestRankInGrid') {
       // Plain reading (per this pass's plan): find the lowest-rank face-up
       // card GRID-WIDE first, THEN no-op if it turns out to be immune — NOT
@@ -1053,7 +1065,7 @@ function applyPostMarketCandidates(state: GameState, candidates: PostMarketCandi
       const grid = cloneGrid(next.grid)
       const removedId = removeCardRaw(grid, target.pos, target.index)
       next = { ...next, grid, dismissed: [...next.dismissed, removedId] }
-      logLines?.push({ playerId: state.playerId, text: `Dismissed ${cards[removedId].name} at ${posLabel(target.pos)} (${cards[c.cardId].name}).` })
+      logLines?.push({ playerId: state.playerId, text: `Dismissed ${cards[removedId].name} at ${posLabel(target.pos)} (${cards[c.cardId].name}).`, events: abilityEvents(c.cardId, [{ kind: 'dismissed', cardId: removedId, cost: 0 }]) })
     }
   }
 
@@ -1192,7 +1204,7 @@ export function resumePostMarketHooks(state: GameState, choice: { pos: GridPos; 
     dismissed: [...state.dismissed, removedId],
     pendingPostMarketChoice: null,
   }
-  logLines?.push({ playerId: state.playerId, text: `Dismissed ${cards[removedId].name} at ${posLabel(target.pos)} (${cards[pending.ownerCardId].name} at ${posLabel(pending.ownerPos)}).` })
+  logLines?.push({ playerId: state.playerId, text: `Dismissed ${cards[removedId].name} at ${posLabel(target.pos)} (${cards[pending.ownerCardId].name} at ${posLabel(pending.ownerPos)}).`, events: abilityEvents(pending.ownerCardId, [{ kind: 'dismissed', cardId: removedId, cost: 0 }]) })
 
   return applyPostMarketCandidates(next, pending.remainingCandidates, cards, logLines)
 }

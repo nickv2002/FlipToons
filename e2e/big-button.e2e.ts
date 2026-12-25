@@ -41,6 +41,16 @@ test.describe('Big Button — RESET: MARKET (solo)', () => {
     expect(after.join('|')).not.toBe(before.join('|'))
   })
 
+  test('with no actions left, only the button and ending the turn are on offer', async ({ page }) => {
+    await startSolo(page, 'market')
+    expect(await hireCheapestCard(page)).toBe(true)
+    expect(await hireCheapestCard(page)).toBe(true)
+
+    await expect(page.getByTestId('use-big-button')).toBeEnabled()
+    await expect(page.locator('[data-testid^="market-slot-"]:enabled')).toHaveCount(0)
+    await expect(page.getByTestId('my-controls').getByRole('button', { name: 'End Market phase' })).toBeEnabled()
+  })
+
   // RESET: MARKET dropped its "before any market actions" gate on purpose —
   // it is free-floating and never ends the turn (matchActions.ts's
   // afterMarketAction), so a player can hire first and still reset
@@ -120,7 +130,7 @@ test.describe('the log', () => {
 
     await page.getByTestId('open-log').click()
     await expect(page.getByTestId('log-drawer')).toBeVisible()
-    await expect(page.getByTestId('log-drawer')).toContainText('New game')
+    await expect(page.getByTestId('log-drawer')).toContainText('Round 1')
 
     await page.getByTestId('close-log').click()
     await expect(page.getByTestId('log-drawer')).toHaveCount(0)
@@ -132,6 +142,9 @@ async function startSolo(page: Page, bigButton: 'market' | 'grid' | null): Promi
   await page.goto('/')
   await page.getByTestId('mode-solo').click()
   if (bigButton) await page.getByTestId(`big-button-${bigButton}`).click()
+  // Fixed deal: a random one can make the cheapest card a Butterfly, whose
+  // prompt hides the Market controls these specs look for.
+  await page.getByLabel('Seed').fill('1')
   await page.getByRole('button', { name: 'Start Game' }).click()
   await expect(page.getByRole('button', { name: 'End Market phase' })).toBeVisible()
 }

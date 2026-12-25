@@ -6,6 +6,12 @@ import { defineConfig, devices } from '@playwright/test'
 //
 // Both servers are started by Playwright so the suite is self-contained —
 // `bunx playwright test` needs no `make play` running first.
+// The ports can be moved (E2E_WEB_PORT, E2E_WORKER_PORT) so two checkouts can
+// run the suite at once. On the same ports, reuseExistingServer would quietly
+// test the other checkout's code.
+const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 5173)
+const WORKER_PORT = Number(process.env.E2E_WORKER_PORT ?? 8787)
+
 export default defineConfig({
   testDir: './e2e',
   // NOT *.spec.ts: `bun test` claims that suffix too, and would try to run
@@ -21,23 +27,24 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: process.env.CI ? 'list' : [['list']],
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: `http://localhost:${WEB_PORT}`,
     trace: 'retain-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [
     {
-      command: 'bunx wrangler dev',
+      command: `bunx wrangler dev --port ${WORKER_PORT} --inspector-port ${WORKER_PORT + 1000}`,
       cwd: 'apps/worker',
-      port: 8787,
+      port: WORKER_PORT,
       reuseExistingServer: !process.env.CI,
       stdout: 'pipe',
       stderr: 'pipe',
     },
     {
-      command: 'bunx vite --port 5173 --strictPort',
+      command: `bunx vite --port ${WEB_PORT} --strictPort`,
+      env: { VITE_WORKER_PORT: String(WORKER_PORT) },
       cwd: 'apps/web',
-      port: 5173,
+      port: WEB_PORT,
       reuseExistingServer: !process.env.CI,
       stdout: 'pipe',
       stderr: 'pipe',

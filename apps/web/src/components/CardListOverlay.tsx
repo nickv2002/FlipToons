@@ -4,6 +4,12 @@
 import type { Card as CardData, CardId } from '../../../../packages/engine/cards/types'
 import { Card } from './Card'
 
+// A deck's cards are public but the order they'll come out in isn't, so deck
+// lists are shown sorted.
+export function sortedForDisplay(cardIds: CardId[], cards: Record<string, CardData>): CardId[] {
+  return [...cardIds].sort((a, b) => cards[a].rank - cards[b].rank || cards[a].name.localeCompare(cards[b].name))
+}
+
 export type CardListOverlayProps = {
   title: string
   cardIds: CardId[]

@@ -16,6 +16,7 @@ import {
   hire,
   listDismissEntries,
   rescoreAfterGridReset,
+  resolveFlippedOnHires,
   resolvePendingOnHireChoice,
   resolvePostMarketChoice,
   runCheckFame,
@@ -24,6 +25,7 @@ import {
   runPostFameHooks,
   unencodableNote,
 } from './phases'
+import { buildEffectChoices } from './hireChoices'
 import type { DismissTarget, HireFromDismissedTarget } from './hireChoices'
 import type { DismissEntry } from './phases'
 export { hasAnyLegalMarketAction, listDismissEntries }
@@ -31,7 +33,9 @@ export type { DismissEntry }
 import { applyGridResetCollect, applyMarketReset, canUseGridReset, canUseGridResetNow, canUseMarketReset, marketResetReturnedCards } from './bigButton'
 import { cardsById } from './setup'
 import { createSoloGameState } from './state'
-import type { EngineLogLine, GameState, ResetEffect } from './state'
+import { abilityEvents, actionEvent, addEvents, addEventsFirst, describeAbility, drainedAbilityEvents } from './logEvents'
+import type { LogEvent } from './logEvents'
+import type { EngineLogLine, GameState, PlayerId, ResetEffect } from './state'
 import { buildSoloSetup } from './setup'
 import type { SoloDifficulty } from './setup'
 import type { GridPos } from './types'
@@ -59,6 +63,14 @@ export type Action =
   // hire/dismiss (there is no turn walk to answer — solo has one seat, so
   // the rulebook's clockwise walk collapses to this single action).
   | { kind: 'useBigButton' }
+
+type Say = (text: string, events?: LogEvent[]) => void
+
+function sayInto(logLines: EngineLogLine[], playerId: PlayerId): Say {
+  return (text, events) => {
+    logLines.push({ playerId, text, ...(events?.length ? { events } : {}) })
+  }
+}
 
 export type ApplyResult = { state: GameState; logLines: EngineLogLine[]; debugLines: string[] }
 
@@ -103,7 +115,7 @@ function playerFacingMessage(err: unknown): string {
 // information is lost by removing the intermediate screens.
 export function advanceThroughPassthroughPhases(state: GameState, logLines: EngineLogLine[], debugLines: string[] = []): GameState {
   let next = state
-  const say = (text: string) => logLines.push({ playerId: state.playerId, text })
+  const say = sayInto(logLines, state.playerId)
 
   if (next.phase === 'cleanup') {
     const roundJustEnded = next.round
@@ -119,6 +131,7 @@ export function advanceThroughPassthroughPhases(state: GameState, logLines: Engi
             ? `YOU WIN — reached ${fameThisRound}/${threshold} fame in round ${roundJustEnded}.`
             : `YOU LOSE — the toon deck depleted and the market could not refill (round ${roundJustEnded}).`,
         roundFame,
+        events: [{ kind: 'soloResult', won: next.result === 'win', fame: fameThisRound, threshold }],
       })
       return next
     }
@@ -133,13 +146,15 @@ export function advanceThroughPassthroughPhases(state: GameState, logLines: Engi
     // runFlip (phases.ts) now pushes the "flip order" line itself, built
     // from the actual reveal order rather than a re-derived shuffle preview
     // — see flip.ts's revealOrder comment for why that distinction matters.
+    const flipStart = logLines.length
     next = runFlip(next, logLines, debugLines)
+    addEventsFirst(logLines[flipStart], [{ kind: 'roundStart', order: [state.playerId] }])
     say(`${next.deck.length} card(s) left in your deck.`)
   }
 
   if (next.phase === 'checkFame') {
     next = runCheckFame(next)
-    if (next.lastCheckFame) say(formatBreakdown(next.lastCheckFame))
+    if (next.lastCheckFame) say(formatBreakdown(next.lastCheckFame), [{ kind: 'fame', fame: next.fameGeneratedThisRound }])
   }
 
   // Solo can no longer land on 'gridReset' here: runCheckFame (phases.ts) is
@@ -156,7 +171,9 @@ export function advanceThroughPassthroughPhases(state: GameState, logLines: Engi
     // pendingOnHireChoice comment) is NOT: it's reachable in solo whenever a
     // season-'both' toon deck draws both Snake (S1) and a choice-needing
     // onHire card (both S2) together.
+    const scored = next
     next = runPostFameHooks(next)
+    addEvents(logLines.at(-1), drainedAbilityEvents(scored, next))
     if (next.pendingOnHireChoice) {
       // Paused mid-postFameHooks waiting on that choice — do not cascade
       // into resolveEndOfRoundOutcome below, which assumes 'market' or
@@ -181,7 +198,7 @@ export function advanceThroughPassthroughPhases(state: GameState, logLines: Engi
 function resolveEndOfRoundOutcome(state: GameState, logLines: EngineLogLine[]): GameState {
   const won = checkInstantWin(state)
   if (won !== state) {
-    logLines.push({ playerId: state.playerId, text: `YOU WIN — reached ${won.fame}/${won.fameToTriggerEndgame} fame.` })
+    logLines.push({ playerId: state.playerId, text: `YOU WIN — reached ${won.fame}/${won.fameToTriggerEndgame} fame.`, events: [{ kind: 'soloResult', won: true, fame: won.fame, threshold: won.fameToTriggerEndgame }] })
     return won
   }
   return skipGuaranteedLossMarketPhase(state, logLines)
@@ -233,6 +250,7 @@ function skipGuaranteedLossMarketPhase(next: GameState, logLines: EngineLogLine[
     logLines.push({
       playerId,
       text: `YOU LOSE — round ${roundJustEnded} generated ${fameThisRound}/${threshold} fame, short of the threshold, and the toon deck doesn't have enough cards left to refill the market — no action this round could have closed the gap.`,
+      events: [{ kind: 'soloResult', won: false, fame: fameThisRound, threshold }],
     })
   }
   return result
@@ -271,7 +289,7 @@ function closeMarketIfExhausted(state: GameState, logLines: EngineLogLine[], deb
   // otherwise close the phase out from under an unresolved stack-target pick
   // — useGame.ts:104 already carries the same guard for the same reason.
   if (state.phase === 'market' && !state.pendingPostMarketChoice && !hasAnyLegalMarketAction(state)) {
-    logLines.push({ playerId: state.playerId, text: 'No Market actions remaining — ending the Market phase.' })
+    logLines.push({ playerId: state.playerId, text: 'No Market actions remaining — ending the Market phase.', events: [{ kind: 'turnEnd', reason: state.actionsRemaining <= 0 ? 'done' : 'broke' }] })
     let next = endMarketPhase(state, logLines)
     if (next.pendingPostMarketChoice) return next // paused — waiting on Alligator's stack-target choice
     if (next.phase === 'cleanup') next = advanceThroughPassthroughPhases(next, logLines, debugLines)
@@ -298,7 +316,7 @@ export function applyAction(state: GameState, action: Action): ApplyResult {
   if (won === result.state) return result
   return {
     state: won,
-    logLines: [...result.logLines, { playerId: won.playerId, text: `YOU WIN — reached ${won.fame}/${won.fameToTriggerEndgame} fame.` }],
+    logLines: [...result.logLines, { playerId: won.playerId, text: `YOU WIN — reached ${won.fame}/${won.fameToTriggerEndgame} fame.`, events: [{ kind: 'soloResult', won: true, fame: won.fame, threshold: won.fameToTriggerEndgame }] }],
     debugLines: result.debugLines,
   }
 }
@@ -306,7 +324,7 @@ export function applyAction(state: GameState, action: Action): ApplyResult {
 function applyActionRaw(state: GameState, action: Action): ApplyResult {
   const logLines: EngineLogLine[] = []
   const debugLines: string[] = []
-  const say = (text: string) => logLines.push({ playerId: state.playerId, text })
+  const say = sayInto(logLines, state.playerId)
 
   if (action.kind === 'flip') {
     // Cascades all the way through checkFame and postFameHooks (both
@@ -318,7 +336,7 @@ function applyActionRaw(state: GameState, action: Action): ApplyResult {
 
   if (action.kind === 'checkFame') {
     const next = runCheckFame(state)
-    if (next.lastCheckFame) say(formatBreakdown(next.lastCheckFame))
+    if (next.lastCheckFame) say(formatBreakdown(next.lastCheckFame), [{ kind: 'fame', fame: next.fameGeneratedThisRound }])
     return { state: next, logLines, debugLines }
   }
 
@@ -330,13 +348,20 @@ function applyActionRaw(state: GameState, action: Action): ApplyResult {
     return { state: next, logLines, debugLines }
   }
 
+  // Raised mid-Market by a RESET: GRID re-flip (phases.ts's
+  // resolveFlippedOnHires); owed before anything else.
+  if (state.pendingOnHireChoice && ['hire', 'dismiss', 'endMarket', 'useBigButton'].includes(action.kind)) {
+    say(`Can't do that: resolve ${cards[state.pendingOnHireChoice.cardId].name} first.`)
+    return { state, logLines, debugLines }
+  }
+
   if (action.kind === 'hire') {
     const cardId = state.market.slots[action.slotIndex]
     const price = action.slotIndex >= 0 && action.slotIndex < state.market.prices.length ? hireCost(state.market, action.slotIndex) : undefined
     try {
       let next = hire(state, action.slotIndex, action.choices)
       const card = cards[cardId!]
-      say(`Hired ${card.name} for ${price} fame.`)
+      say(`Hired ${card.name} for ${price} fame.`, [actionEvent('hire', state, card.id, price ?? 0, action.choices)])
       if (card.unencodable) say(unencodableNote(card))
       next = closeMarketIfExhausted(next, logLines, debugLines)
       return { state: next, logLines, debugLines }
@@ -354,7 +379,7 @@ function applyActionRaw(state: GameState, action: Action): ApplyResult {
       const cost = dismissCostFor(state.grid, action.pos, action.index, cards)
       let next = dismiss(state, action.pos, action.index, action.choices)
       const card = cardId ? cards[cardId] : undefined
-      say(`Dismissed ${card?.name ?? cardId} at ${posLabel(action.pos)} for ${cost} fame.`)
+      say(`Dismissed ${card?.name ?? cardId} at ${posLabel(action.pos)} for ${cost} fame.`, cardId ? [actionEvent('dismiss', state, cardId, cost, action.choices)] : [])
       if (card?.unencodable) say(unencodableNote(card))
       next = closeMarketIfExhausted(next, logLines, debugLines)
       return { state: next, logLines, debugLines }
@@ -372,7 +397,7 @@ function applyActionRaw(state: GameState, action: Action): ApplyResult {
     }
     let next = endMarketPhase(state, logLines)
     if (next.pendingPostMarketChoice) return { state: next, logLines, debugLines } // paused — waiting on Alligator's stack-target choice
-    say('Ended the Market phase.')
+    say('Ended the Market phase.', [{ kind: 'turnEnd', reason: 'done' }])
     if (next.phase === 'cleanup') next = advanceThroughPassthroughPhases(next, logLines, debugLines)
     return { state: next, logLines, debugLines }
   }
@@ -385,7 +410,7 @@ function applyActionRaw(state: GameState, action: Action): ApplyResult {
     try {
       let next = resolvePostMarketChoice(state, { pos: action.pos, index: action.index }, logLines)
       if (next.pendingPostMarketChoice) return { state: next, logLines, debugLines } // another Alligator needs a choice too
-      say('Ended the Market phase.')
+      say('Ended the Market phase.', [{ kind: 'turnEnd', reason: 'done' }])
       if (next.phase === 'cleanup') next = advanceThroughPassthroughPhases(next, logLines, debugLines)
       return { state: next, logLines, debugLines }
     } catch (err) {
@@ -402,6 +427,12 @@ function applyActionRaw(state: GameState, action: Action): ApplyResult {
     }
     try {
       const next = resolvePendingOnHireChoice(state, action.selection)
+      const { cardId, choice } = state.pendingOnHireChoice
+      const card = cards[cardId]
+      say(`${card.name}: ${action.selection === 'skip' ? 'declined' : 'resolved its When-Hired ability'}.`, [
+        ...abilityEvents(cardId, describeAbility(state, card, 'onHire', buildEffectChoices(choice, action.selection))),
+        ...drainedAbilityEvents(state, next),
+      ])
       if (next.pendingOnHireChoice) return { state: next, logLines, debugLines } // another Snake-stacked card needs a choice too
       // resolvePendingOnHireChoice lands on 'market' once the queue drains —
       // resume the same cascade advanceThroughPassthroughPhases would have
@@ -432,7 +463,7 @@ function applyActionRaw(state: GameState, action: Action): ApplyResult {
       }
       const returned = marketResetReturnedCards(state)
       const next = applyMarketReset(state)
-      say(`Used the Big Button: shuffled ${returned.length} market card(s) back into the toon deck and refilled.`)
+      say(`Used the Big Button: shuffled ${returned.length} market card(s) back into the toon deck and refilled.`, [{ kind: 'bigButton', use: 'market' }])
       // A reset that came up short latches toonDeckDepleted, which is exactly
       // what the guaranteed-loss short circuit reads — so run the same tail
       // every other Market-phase mutation gets rather than returning raw.
@@ -458,9 +489,16 @@ function applyActionRaw(state: GameState, action: Action): ApplyResult {
     // back on 'market' directly: this does not end the turn or consume an
     // action, so the round never leaves the Market phase at all.
     say('Used the Big Button: collecting the grid and flipping again.')
+    const buttonLine = logLines[logLines.length - 1]
     let next = runFlip({ ...applyGridResetCollect(state), phase: 'flip' }, logLines, debugLines)
     next = { ...rescoreAfterGridReset({ ...next, phase: 'checkFame' }), phase: 'market' }
-    if (next.lastCheckFame) say(formatBreakdown(next.lastCheckFame))
+    const fameAfter = next.fameGeneratedThisRound
+    addEvents(buttonLine, [{ kind: 'bigButton', use: 'grid', fameBefore: state.fameGeneratedThisRound, fameAfter }])
+    if (next.lastCheckFame) say(formatBreakdown(next.lastCheckFame), [{ kind: 'fame', fame: fameAfter }])
+    const rescored = next
+    next = resolveFlippedOnHires(next)
+    addEvents(logLines.at(-1), drainedAbilityEvents(rescored, next))
+    if (next.pendingOnHireChoice) return { state: next, logLines, debugLines }
     // A re-flip can produce a guaranteed-loss round (the toon deck a Snake
     // drew from during this re-flip may not leave enough for the end-of-
     // round decay), so route through the same short circuit every other

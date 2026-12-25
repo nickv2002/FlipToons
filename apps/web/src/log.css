@@ -1,0 +1,237 @@
+/* ---------- Log drawer: summary view ---------- */
+
+.log-drawer__details-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.log-drawer .summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  font-size: 0.88rem;
+}
+
+.summary__empty,
+.summary__partial,
+.summary__note {
+  margin: 0;
+  color: color-mix(in srgb, canvastext 62%, transparent);
+}
+
+.summary__partial {
+  font-size: 0.8rem;
+}
+
+.summary__round-header {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: none;
+  border-radius: 8px;
+  background: color-mix(in srgb, canvastext 7%, transparent);
+  color: canvastext;
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-align: left;
+}
+
+.summary__round-title {
+  flex: none;
+}
+
+.summary__round-header:hover {
+  background: color-mix(in srgb, canvastext 11%, transparent);
+}
+
+.summary__scores {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.1rem 0.7rem;
+  margin-left: auto;
+  min-width: 0;
+  font-weight: 400;
+  font-size: 0.78rem;
+}
+
+.summary__score {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.summary__score-name {
+  max-width: 6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, canvastext 70%, transparent);
+}
+
+.summary__round-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem 0 0.25rem;
+}
+
+.summary__player {
+  padding: 0.5rem 0.65rem 0.55rem;
+  border: 1px solid color-mix(in srgb, canvastext 14%, transparent);
+  border-radius: 10px;
+}
+
+.summary__player-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.summary__player-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.summary__fame {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: none;
+  font-weight: 400;
+  font-size: 0.78rem;
+  color: color-mix(in srgb, canvastext 62%, transparent);
+}
+
+.summary__fame .fame-pill {
+  font-size: 0.92rem;
+}
+
+.summary__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.summary__row {
+  display: grid;
+  grid-template-columns: 1.35rem minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: start;
+  line-height: 1.6;
+}
+
+/* The mark, text and cost all centre on the row's first line. */
+.summary__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.75rem;
+  color: color-mix(in srgb, canvastext 70%, transparent);
+  background: color-mix(in srgb, canvastext 8%, transparent);
+}
+
+.summary__row--hire .summary__mark {
+  color: var(--color-positive);
+  background: var(--color-positive-bg);
+}
+
+.summary__row--dismiss .summary__mark {
+  color: var(--color-negative);
+  background: var(--color-negative-bg);
+}
+
+.summary__row--button .summary__mark {
+  color: var(--color-warning);
+  background: var(--color-warning-bg);
+}
+
+.summary__text .fame-pill {
+  vertical-align: middle;
+}
+
+.summary__outcomes {
+  font-size: 0.82rem;
+  color: color-mix(in srgb, canvastext 75%, transparent);
+}
+
+.summary__outcomes::first-letter {
+  text-transform: uppercase;
+}
+
+.summary__note {
+  margin-top: 0.25rem;
+  font-size: 0.82rem;
+}
+
+.summary__moment {
+  margin: 0;
+  padding: 0.4rem 0.65rem;
+  border-radius: 8px;
+  background: var(--color-accent-bg);
+  font-weight: 600;
+}
+
+.summary__moment--winner,
+.summary__moment--soloResult {
+  color: var(--color-positive);
+  background: var(--color-positive-bg);
+}
+
+/* ---------- Card chip and its popover ---------- */
+
+.card-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.5rem;
+  border: 1px solid color-mix(in srgb, canvastext 20%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, canvastext 4%, transparent);
+  color: canvastext;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.card-chip:hover,
+.card-chip:focus-visible {
+  border-color: var(--color-accent);
+  background: var(--color-accent-bg);
+}
+
+.card-chip .card__icon {
+  width: 1em;
+  height: 1em;
+  font-size: 1em;
+  line-height: 1;
+}
+
+.card-popover {
+  position: fixed;
+  z-index: 110;
+  width: min(230px, calc(100vw - 16px));
+  border-radius: 10px;
+  background: canvas;
+  color: canvastext;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}

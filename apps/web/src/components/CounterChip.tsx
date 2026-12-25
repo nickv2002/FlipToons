@@ -7,9 +7,8 @@ import type { ReactNode } from 'react'
 // it, and the dismissed pile had the reverse arrangement.
 //
 // A chip with `onClick` renders as a <button>; without one it renders as a
-// <span>. That distinction is load-bearing, not cosmetic: your own deck opens
-// a list overlay, an opponent's does not (their undrawn deck isn't viewable),
-// so an opponent's deck chip must not look pressable.
+// <span>, so a count that opens nothing (the toon deck, the Big Button state)
+// doesn't look pressable.
 export type CounterChipProps = {
   label: string
   value: ReactNode
@@ -18,9 +17,11 @@ export type CounterChipProps = {
   // Draws the value in the accent/positive/warning hue. Default is neutral.
   tone?: 'neutral' | 'accent' | 'positive' | 'warning'
   testId?: string
+  // Names the chip for animation/stage.ts, which sends cards to it.
+  animKey?: 'deck' | 'dismissed' | 'toon-deck'
 }
 
-export function CounterChip({ label, value, onClick, title, tone = 'neutral', testId }: CounterChipProps) {
+export function CounterChip({ label, value, onClick, title, tone = 'neutral', testId, animKey }: CounterChipProps) {
   const className = `counter-chip counter-chip--${tone}${onClick ? ' counter-chip--button' : ''}`
   const inner = (
     <>
@@ -30,13 +31,13 @@ export function CounterChip({ label, value, onClick, title, tone = 'neutral', te
   )
   if (!onClick) {
     return (
-      <span className={className} title={title} data-testid={testId}>
+      <span className={className} title={title} data-testid={testId} data-anim-chip={animKey}>
         {inner}
       </span>
     )
   }
   return (
-    <button type="button" className={className} title={title} data-testid={testId} onClick={onClick}>
+    <button type="button" className={className} title={title} data-testid={testId} data-anim-chip={animKey} onClick={onClick}>
       {inner}
     </button>
   )

@@ -29,7 +29,7 @@ export function Market({ market, cards, fame, onHire, animateDeal = true, touchM
           const affordable = fame >= price
           const canHire = card && onHire && affordable
           return (
-            <div key={`${i}-${cardId ?? 'empty'}`} className="market-slot">
+            <div key={`${i}-${cardId ?? 'empty'}`} className="market-slot" data-anim-market={i}>
               {card && (
                 <span className={`market-slot__price${affordable ? ' card__price--affordable' : ' card__price--unaffordable'}`}>
                   <FamePill value={price} />
@@ -44,7 +44,7 @@ export function Market({ market, cards, fame, onHire, animateDeal = true, touchM
                 // detail view is still reachable — only the real hire (and the
                 // non-touch-mode direct click it stands in for) stays gated on
                 // affordability.
-                disabled={!card || (!touchMode && !affordable)}
+                disabled={!card || (!touchMode && !canHire)}
                 compact
                 dealDelayMs={animateDeal && card ? i * DEAL_STAGGER_MS : undefined}
                 touchMode={touchMode}

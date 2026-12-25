@@ -511,6 +511,22 @@ describe('log capping', () => {
   })
 })
 
+test('the summary events reach every seat live, and come back with the backlog on a rejoin', async () => {
+  const pair = await seatedPair()
+  await startGame(pair)
+  opened.push(pair.host)
+  const stub = ROOMS.getByName(pair.roomCode)
+  const saved: any[] = await runInDO(stub, (instance: any) => instance.room.log)
+  expect(saved.flatMap((l) => l.events ?? []).filter((e) => e.kind === 'fame')).toHaveLength(2)
+
+  pair.guest.close()
+  const again = await connect(pair.roomCode)
+  opened.push(again)
+  again.send({ type: 'join', name: 'Bo', reconnectToken: pair.guestSeat.reconnectToken })
+  const state = await again.next('state')
+  expect(state.log).toEqual(saved)
+})
+
 describe('the Durable Object namespace', () => {
   test('two different room codes are two different rooms', async () => {
     const a = await createRoom({ name: 'A', season: 1, seed: 1 })
@@ -565,6 +581,57 @@ describe('the turn-timeout alarm', () => {
 
     const state = await survivor.next('state')
     expect(state.logLines.some((l) => l.text.includes('was skipped'))).toBe(true)
+  })
+
+  test("a skipped turn says so in its turnEnd event, which is what the summary shows", async () => {
+    const pair = await seatedPair()
+    await startGame(pair)
+    opened.push(pair.host)
+    const stub = ROOMS.getByName(pair.roomCode)
+    await runInDO(stub, (instance: any) => {
+      const { match } = instance.room
+      for (const p of match.players) Object.assign(p, { pendingPostFameChoice: null, pendingOnHireChoice: null })
+      match.shared.phase = 'market'
+      match.activePlayerIndex = match.turnOrder.indexOf(pair.guestSeat.playerId)
+    })
+    pair.guest.close()
+    await new Promise((r) => setTimeout(r, 50))
+    await runInDO(stub, (instance: any) => {
+      instance.room.turnTimeoutDeadline = Date.now() - 1
+    })
+    await runAlarm(stub)
+    const state = await pair.host.next('state')
+    const events = state.logLines.filter((l) => l.playerId === pair.guestSeat.playerId).flatMap((l) => l.events ?? [])
+    expect(events).toContainEqual({ kind: 'turnEnd', reason: 'skipped' })
+  })
+
+  // A When-Hired choice revealed by a flip (Snake over Panther) blocks the
+  // whole table like a Skunk does, but used to arm no alarm at all.
+  test('a disconnected seat that owes a When-Hired choice has it answered for them', async () => {
+    const pair = await seatedPair()
+    await startGame(pair)
+    opened.push(pair.host)
+    const stub = ROOMS.getByName(pair.roomCode)
+    await runInDO(stub, (instance: any) => {
+      const match = instance.room.match
+      const guest = match.players.find((p: any) => p.playerId === pair.guestSeat.playerId)
+      for (const p of match.players) p.pendingPostFameChoice = null
+      match.shared.phase = 'postFameHooks'
+      const target = { pos: { section: 'base', row: 0, col: 0 }, index: 0, cardId: guest.grid.base[0][0].cards[0] }
+      guest.pendingOnHireChoice = { cardId: 'panther', choice: { kind: 'dismissChosenGridCard', mandatory: true, cost: 0, options: [target] } }
+    })
+    pair.guest.close()
+    await new Promise((r) => setTimeout(r, 50))
+    await runInDO(stub, (instance: any) => {
+      expect(instance.room.turnTimeoutDeadline).toBeDefined()
+      instance.room.turnTimeoutDeadline = Date.now() - 1
+    })
+    expect(await runAlarm(stub)).toBe(true)
+    await runInDO(stub, (instance: any) => {
+      const guest = instance.room.match.players.find((p: any) => p.playerId === pair.guestSeat.playerId)
+      expect(guest.pendingOnHireChoice).toBeNull()
+      expect(instance.room.match.shared.phase).not.toBe('postFameHooks')
+    })
   })
 
   test('a reconnect before the alarm fires means nothing gets skipped', async () => {

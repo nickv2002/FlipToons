@@ -10,7 +10,11 @@ import { Lobby } from './components/Lobby'
 import { MatchView, MatchStatus } from './components/MatchView'
 import { LaunchScreen } from './components/LaunchScreen'
 import type { LaunchStep } from './components/LaunchScreen'
-import { loadSettings, saveSettings } from './settings'
+import { animationSpeedOf, loadSettings, saveSettings } from './settings'
+import { FlightLayer } from './animation/FlightLayer'
+import type { AnimationSpeed } from './animation/plan'
+import { tableOfGame, tableOfMatch } from './animation/tableDiff'
+import { usePresentation } from './animation/usePresentation'
 import { buildFameLabels, fameSummaryEntries } from './logSummary'
 
 // Two genuinely different games live here:
@@ -47,7 +51,24 @@ export function App() {
   // useBotSeats treats as fully inert.
   const isHost = match.lobby?.seats.find((s) => s.playerId === match.myPlayerId)?.isHost ?? false
   const botSeats = isHost ? (match.lobby?.seats.filter((s) => s.isBot).map((s) => ({ playerId: s.playerId, difficulty: s.botDifficulty ?? 'normal' })) ?? []) : []
-  const { thinkingSeatId, error: botError, decisions: botDecisions } = useBotSeats(match, botSeats)
+
+  const [animationSpeed, setAnimationSpeed] = useState(() => animationSpeedOf(loadSettings()))
+  const changeAnimationSpeed = (next: AnimationSpeed) => {
+    setAnimationSpeed(next)
+    saveSettings({ animationSpeed: next })
+  }
+  // What the play screens draw: the real state, or one a move or two behind it
+  // while those moves play.
+  const table = usePresentation(match.match, {
+    speed: animationSpeed,
+    toTable: tableOfMatch,
+    me: match.myPlayerId,
+    nameOf: (id) => match.lobby?.seats.find((s) => s.playerId === id)?.name ?? id,
+    online: match.connection === 'open',
+  })
+  const solo = usePresentation(local.state, { speed: animationSpeed, toTable: tableOfGame, me: local.state?.playerId ?? null, nameOf: () => 'You', online: true })
+
+  const { thinkingSeatId, error: botError, decisions: botDecisions } = useBotSeats(match, botSeats, table.whenIdle)
 
   // Lifted out of RoundView: the toggle that sets it lives in the shared
   // TopBar, which renders above and outside RoundView.
@@ -136,32 +157,36 @@ export function App() {
             anything went wrong at all. */}
         {botError && (
           <p className="app__error" data-testid="ai-error">
-            The bot hit an error and couldn't move: {botError}
+            The bot hit an error and couldn't move ({botError}). Refresh the page to try again.
           </p>
         )}
 
-        {match.match && match.lobby && match.myPlayerId ? (
-          <div className="app__game">
+        {match.match && table.shown && match.lobby && match.myPlayerId ? (
+          <div className="app__game" data-animation-speed={animationSpeed} data-round={table.shown.shared.round}>
             <TopBar
-              round={match.match.shared.round}
-              status={<MatchStatus match={match.match} lobby={match.lobby} myPlayerId={match.myPlayerId} />}
+              round={table.shown.shared.round}
+              status={<MatchStatus match={table.shown} lobby={match.lobby} myPlayerId={match.myPlayerId} />}
               onOpenLog={() => setLogOpen(true)}
               touchMode={touchMode}
               onTouchModeChange={changeTouchMode}
+              animationSpeed={animationSpeed}
+              onAnimationSpeedChange={changeAnimationSpeed}
               leaveLabel="Leave game"
               onLeave={leaveMatch}
             />
             <MatchView
-              match={match.match}
+              match={table.shown}
               lobby={match.lobby}
               myPlayerId={match.myPlayerId}
-              onAct={match.act}
+              onAct={(action) => table.isCurrent && match.act(action)}
               onLeave={leaveMatch}
               onRematch={match.rematch}
               touchMode={touchMode}
               botSeatIds={new Set(botSeats.map((b) => b.playerId))}
-              thinkingSeatId={thinkingSeatId}
+              thinkingSeatId={table.isCurrent ? thinkingSeatId : null}
+              catchingUp={!table.isCurrent}
             />
+            <FlightLayer flights={table.flights} onDone={table.onFlightDone} />
             {logOpen &&
               (() => {
                 const fameLabels = buildFameLabels(match.lobby!.seats.map((s) => ({ playerId: s.playerId, name: s.name })))
@@ -180,7 +205,7 @@ export function App() {
                 return (
                   <LogDrawer
                     log={match.log.map((l) => ({
-                      round: l.round,
+                      ...l,
                       // Now that the protocol carries an actor, say who did it.
                       text: l.playerId ? `${match.lobby!.seats.find((s) => s.playerId === l.playerId)?.name ?? l.playerId}: ${l.text}` : l.text,
                       roundSummary: l.roundFame ? fameSummaryEntries(l.roundFame, fameLabels) : undefined,
@@ -188,6 +213,8 @@ export function App() {
                     debugLog={match.debugLog}
                     botDecisions={botDecisions}
                     currentRoundSummary={fameSummaryEntries(currentRoundFame, fameLabels)}
+                    players={match.lobby!.seats}
+                    touchMode={touchMode}
                     onClose={() => setLogOpen(false)}
                   />
                 )
@@ -218,15 +245,17 @@ export function App() {
 
   return (
     <div className="app">
-      {local.state === null ? (
+      {local.state === null || solo.shown === null ? (
         launchScreen
       ) : (
-        <div className="app__game">
+        <div className="app__game" data-animation-speed={animationSpeed} data-round={solo.shown.round}>
           <TopBar
-            round={local.state.round}
+            round={solo.shown.round}
             onOpenLog={() => setLogOpen(true)}
             touchMode={touchMode}
             onTouchModeChange={changeTouchMode}
+            animationSpeed={animationSpeed}
+            onAnimationSpeedChange={changeAnimationSpeed}
             leaveLabel="Abandon game"
             onLeave={abandonSolo}
           />
@@ -234,15 +263,15 @@ export function App() {
               strip spells the comparison out in words instead of naming a
               seat. Not rendered on the end screen: the result is already the
               headline there. */}
-          {local.state.phase !== 'ended' && (
+          {solo.shown.phase !== 'ended' && (
             <FameRace
               variant="solo"
-              threshold={local.state.fameToTriggerEndgame}
+              threshold={solo.shown.fameToTriggerEndgame}
               rows={[
                 {
-                  playerId: local.state.playerId,
+                  playerId: solo.shown.playerId,
                   name: 'You',
-                  value: local.state.fameGeneratedThisRound,
+                  value: solo.shown.fameGeneratedThisRound,
                   isMe: true,
                   criticsChoice: false,
                   settled: null,
@@ -250,7 +279,14 @@ export function App() {
               ]}
             />
           )}
-          <RoundView state={local.state} dispatch={local.dispatch} onAbandon={abandonSolo} touchMode={touchMode} />
+          <RoundView
+            state={solo.shown}
+            dispatch={(action) => solo.isCurrent && local.dispatch(action)}
+            onAbandon={abandonSolo}
+            touchMode={touchMode}
+            controlsDisabled={!solo.isCurrent}
+          />
+          <FlightLayer flights={solo.flights} onDone={solo.onFlightDone} />
           {logOpen && (
             <LogDrawer
               log={local.log.map((l) => ({
@@ -262,6 +298,8 @@ export function App() {
                 [{ playerId: local.state.playerId, fame: local.state.fameGeneratedThisRound }],
                 new Map([[local.state.playerId, 'You']]),
               )}
+              players={[{ playerId: local.state.playerId, name: 'You' }]}
+              touchMode={touchMode}
               onClose={() => setLogOpen(false)}
             />
           )}

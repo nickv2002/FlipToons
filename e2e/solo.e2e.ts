@@ -13,13 +13,14 @@ import { disableTouchMode } from './helpers'
 // Solo is also the well-playtested mode, so it's the one where a silent
 // regression would be most expensive.
 
-async function startSolo(page: Page, season: 1 | 2): Promise<void> {
+async function startSolo(page: Page, season: 1 | 2, seed?: string): Promise<void> {
   await disableTouchMode(page)
   await page.goto('/')
   // Solo card -> config panel: season and difficulty are cards on the panel
   // now, not separate buttons on the picker.
   await page.getByTestId('mode-solo').click()
   await page.getByTestId(`season-${season}`).click()
+  if (seed) await page.getByLabel('Seed').fill(seed)
   await page.getByRole('button', { name: 'Start Game' }).click()
 }
 
@@ -76,9 +77,9 @@ test.describe('solo still works through the web UI', () => {
     //
     // Butterfly and Horse are market (not starting-deck) cards, so the
     // prompt only opens once one is actually HIRED — bounded loop over
-    // several rounds, hiring whatever's affordable, rather than a fixed
-    // seed pinning down a specific draw.
-    await startSolo(page, 1)
+    // several rounds, hiring whatever's affordable. The deal is fixed because
+    // on some random ones the game is lost before either card turns up.
+    await startSolo(page, 1, '7')
     await expect(page.getByRole('button', { name: 'End Market phase' })).toBeVisible()
 
     let sawPrompt = false

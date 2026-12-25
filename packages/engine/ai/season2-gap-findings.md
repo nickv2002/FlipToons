@@ -1,5 +1,7 @@
 # Season 2 solo win-rate gap — investigation findings
 
+**Historical:** the solo bot and the benchmarks behind these numbers have been removed (solo never used a bot in the game). Kept for what it says about solo difficulty, above all the deck-size table.
+
 Season 2's solo AI win rate has consistently trailed season 1's. This document records what was ruled out, what was confirmed, and what remains an accepted (not fixed) characteristic. Written after a session of controlled benchmarking via `ai/bench.ts` and throwaway scratch scripts (not committed — see `.claude/scratch/` locally if repeating this work).
 
 ## Ruled out

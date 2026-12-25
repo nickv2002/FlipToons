@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { TouchModeToggle } from './TouchModeToggle'
+import type { AnimationSpeed } from '../animation/plan'
+import { SettingsMenu } from './SettingsMenu'
 
 // The one header on the play screen, rendered by App for BOTH modes.
 //
@@ -21,12 +22,14 @@ export type TopBarProps = {
   onOpenLog: () => void
   touchMode: boolean
   onTouchModeChange: (next: boolean) => void
+  animationSpeed: AnimationSpeed
+  onAnimationSpeedChange: (next: AnimationSpeed) => void
   // "Abandon game" reads wrong when three other people are still playing.
   leaveLabel: string
   onLeave: () => void
 }
 
-export function TopBar({ round, status, onOpenLog, touchMode, onTouchModeChange, leaveLabel, onLeave }: TopBarProps) {
+export function TopBar({ round, status, onOpenLog, touchMode, onTouchModeChange, animationSpeed, onAnimationSpeedChange, leaveLabel, onLeave }: TopBarProps) {
   return (
     <header className="top-bar" data-testid="top-bar">
       <span className="top-bar__round" data-testid="round">
@@ -37,7 +40,12 @@ export function TopBar({ round, status, onOpenLog, touchMode, onTouchModeChange,
         <button type="button" className="top-bar__log" data-testid="open-log" onClick={onOpenLog}>
           Log
         </button>
-        <TouchModeToggle touchMode={touchMode} onChange={onTouchModeChange} />
+        <SettingsMenu
+          touchMode={touchMode}
+          onTouchModeChange={onTouchModeChange}
+          animationSpeed={animationSpeed}
+          onAnimationSpeedChange={onAnimationSpeedChange}
+        />
         {/* Never behind a menu and never inside the log drawer: a table whose
             active player has dropped leaves everyone else waiting with
             nothing to click, and this is their way out. */}

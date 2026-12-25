@@ -1,6 +1,5 @@
 // Bot-vs-bot A/B match benchmark for matchAdapter.ts's heuristicScore
-// addition, parallelized as a worker pool (mirrors bench.ts/bench-worker.ts's
-// pattern) so many full games run concurrently instead of one at a time.
+// addition, parallelized as a worker pool so many full games run concurrently instead of one at a time.
 //
 // Both seats search at the SAME simulation/step budget; seat A gets the real
 // buildMatchAdapter (heuristicScore-weighted rollouts), seat B gets the same

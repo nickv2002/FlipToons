@@ -6,8 +6,9 @@ import type { CardId } from '../../../packages/engine/cards/types'
 // (https://creativecommons.org/licenses/by/3.0/), via
 // https://github.com/game-icons/icons. Authors: Lorc (dragonfly, vulture,
 // salamander), Delapouite (ostrich, clownfish, sea-star), Caro Asercion
-// (capybara, mole, axolotl). Icons stripped of their default black
-// background tile and #fff fills so they inherit `currentColor` — see
+// (capybara, mole, axolotl). The platypus was drawn for this project, as
+// neither Unicode nor game-icons.net has one. Icons stripped of their default
+// black background tile and #fff fills so they inherit `currentColor` — see
 // apps/web/src/assets/icons/*.svg.
 export const VENDORED_ICON_IDS = [
   'dragonfly',
@@ -19,6 +20,7 @@ export const VENDORED_ICON_IDS = [
   'salamander',
   'axolotl',
   'starfish',
+  'platypus',
 ] as const
 
 // Every id above resolves to `${id}.svg` in apps/web/src/assets/icons/.
@@ -86,7 +88,6 @@ export const cardEmoji: Record<string, string> = {
   sloth: '🦥',
   firefly: '🪲', // "beetle" — no dedicated firefly emoji or SVG match; closest unused small-insect silhouette
   swordfish: '🐟', // "fish" — no dedicated swordfish emoji or SVG match; kept generic since 🐠/🦈 are already claimed
-  platypus: '🦆', // "duck" — no dedicated platypus emoji or SVG match; bill shape is the closest available cue
   panther: '🐆', // "leopard" — no dedicated panther emoji or SVG match; closest unused big-cat silhouette
 }
 

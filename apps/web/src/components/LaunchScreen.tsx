@@ -54,9 +54,9 @@ export function LaunchScreen({ step, onPick, onBack, onStartSolo, onHost, onJoin
         </button>
 
         <button type="button" className="mode-card mode-card--table" data-testid="mode-host" onClick={() => onPick('host')}>
-          <span className="mode-card__icon">🤖</span>
+          <span className="mode-card__icon">🧑‍🤝‍🧑</span>
           <span className="mode-card__label">Table</span>
-          <span className="mode-card__subtitle">Take on smart bots, friends, or both</span>
+          <span className="mode-card__subtitle">Play friends, smart bots, or both</span>
         </button>
 
         <button type="button" className="mode-card mode-card--join" data-testid="mode-join" onClick={() => onPick('join')}>

@@ -1196,6 +1196,17 @@ img.card__icon {
   }
 }
 
+.card__icon--blackened {
+  filter: grayscale(1) brightness(0.25);
+}
+
+/* Near black on a near-black card needs an edge to be seen at all. */
+@media (prefers-color-scheme: dark) {
+  .card__icon--blackened {
+    filter: grayscale(1) brightness(0.35) drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
+  }
+}
+
 /* Long names (Caterpillar, Dragonfly, Butterfly) never wrap to a second
    line — they truncate to one line and fade to transparent near the right
    edge instead, reading as e.g. "Caterpil" fading out next to the round-fame

@@ -5,7 +5,7 @@ import type { CardId } from '../../../packages/engine/cards/types'
 // each entry below. Source: game-icons.net, CC BY 3.0
 // (https://creativecommons.org/licenses/by/3.0/), via
 // https://github.com/game-icons/icons. Authors: Lorc (dragonfly, vulture,
-// salamander, coyote), Delapouite (ostrich, clownfish, starfish, panther),
+// salamander, coyote), Delapouite (ostrich, clownfish, starfish),
 // Caro Asercion (capybara, mole, axolotl). Icons stripped of their default
 // black background tile and #fff fills — see apps/web/src/assets/icons/*.svg.
 //
@@ -22,7 +22,6 @@ export const VENDORED_ICON_IDS = [
   'axolotl',
   'starfish',
   'platypus',
-  'panther',
   'coyote',
   'groundhog',
   'opossum',
@@ -90,7 +89,12 @@ export const cardEmoji: Record<string, string> = {
   rhinoceros: '🦏',
   hippopotamus: '🦛',
   sloth: '🦥',
+  panther: '🐆', // "leopard" — blackened, see BLACKENED_EMOJI_IDS
 }
+
+// Emoji darkened to near black, markings just showing: Unicode has
+// a leopard but no panther, which is the same animal with a black coat.
+export const BLACKENED_EMOJI_IDS: readonly CardId[] = ['panther']
 
 // Every one of the 62 card ids across season1.ts/season2.ts resolves here —
 // either to an emoji string, or (for VENDORED_ICON_IDS) via vendoredIconUrl.

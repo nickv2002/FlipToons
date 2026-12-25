@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 import type { Card as CardData } from '../../../../packages/engine/cards/types'
-import { cardEmoji, hasVendoredIcon, vendoredIconUrl } from '../cardIcons'
+import { BLACKENED_EMOJI_IDS, cardEmoji, hasVendoredIcon, vendoredIconUrl } from '../cardIcons'
 import { FamePill } from './FamePill'
 
 // One component reused across the grid, the market, and the dismissed-pile
@@ -147,7 +147,7 @@ export function CardIcon({ id }: { id: string }) {
   const emoji = cardEmoji[id]
   if (!emoji) return null
   return (
-    <span className="card__icon" aria-hidden="true">
+    <span className={`card__icon${BLACKENED_EMOJI_IDS.includes(id) ? ' card__icon--blackened' : ''}`} aria-hidden="true">
       {emoji}
     </span>
   )

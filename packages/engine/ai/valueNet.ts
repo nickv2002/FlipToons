@@ -4,21 +4,21 @@
 // self-play (train-value-net.ts), then used at decision time by applying each
 // legal action and picking the best-looking result. That takes milliseconds
 // where the Monte Carlo search in core.ts takes seconds, and it plays stronger.
-// Extreme also plays its closest calls out to the next deal (playOut). See VALUE-NET.md for measurements and for
-// when the weights need retraining.
+// Extreme also plays its closest calls out to the next deal (playOut). See
+// VALUE-NET.md for measurements and for when the weights need retraining.
 //
 // Unlike the Monte Carlo search, it never uses hidden information: draw piles
 // are reshuffled before a candidate is applied (hideUnseen), so a decision
 // can't depend on what a refill or the next flip is really going to be.
 //
-// Scope: 2-4 seats, any season choice, with or without the Big Button. Big
-// Button matches have their own weights: the same inputs plus a few more.
+// One network plays every match: 2-4 seats, any season choice, with or without
+// the Big Button. The inputs always have room for MAX_SEATS; an empty seat's
+// stay at zero.
 import { applyMatchAction } from '../matchActions'
 import type { MatchAction } from '../matchActions'
 import { makeRng, shuffle } from '../rng'
 import type { Rng } from '../rng'
 import { cardsById } from '../setup'
-import type { Season } from '../cards/types'
 import type { Match, PlayerId } from '../state'
 import type { Grid } from '../types'
 import type { ScoredAction } from './core'
@@ -31,20 +31,26 @@ const cardIds = Object.keys(cards).sort()
 const cardIndex = new Map(cardIds.map((id, i) => [id, i]))
 const CARDS = cardIds.length
 
-export const HIDDEN = 48
+export const HIDDEN = 96
+const MAX_SEATS = 4
 const SEAT_SCALARS = 7
 const TABLE_SCALARS = 7
 const CARD_SCALE = 0.5 // keeps a typical copy count in the same rough range as the scalars
 
-// Big Button inputs go AFTER all the others, so a Big Button network can start
-// training from the finished ordinary one (train-value-net.ts).
 const BUTTON_SEAT_SCALARS = 4
 const BUTTON_TABLE_SCALARS = 4
 
-export const inputCount = (seats: number, bigButton = false) =>
-  CARDS * (2 * seats + 1) + SEAT_SCALARS * seats + TABLE_SCALARS + (bigButton ? BUTTON_SEAT_SCALARS * seats + BUTTON_TABLE_SCALARS : 0)
+// Where each block of inputs starts: card counts (owned and dismissed per seat,
+// then the market), seat scalars, table scalars, Big Button inputs (all zero
+// without it), and which table size it is.
+const SEAT_BASE = CARDS * (2 * MAX_SEATS + 1)
+const TABLE_BASE = SEAT_BASE + SEAT_SCALARS * MAX_SEATS
+export const BUTTON_BASE = TABLE_BASE + TABLE_SCALARS
+const BUTTON_TABLE_BASE = BUTTON_BASE + BUTTON_SEAT_SCALARS * MAX_SEATS
+export const TABLE_SIZE_BASE = BUTTON_TABLE_BASE + BUTTON_TABLE_SCALARS
+export const INPUTS = TABLE_SIZE_BASE + MAX_SEATS - 1 // 2, 3 or 4 seats
 // input->hidden, hidden biases, hidden->output, output bias
-export const weightCount = (seats: number, bigButton = false) => inputCount(seats, bigButton) * HIDDEN + HIDDEN + HIDDEN + 1
+export const WEIGHTS = INPUTS * HIDDEN + HIDDEN + HIDDEN + 1
 
 // Sparse input vector: only a few dozen of the several hundred inputs are ever nonzero.
 export type Features = { index: number[]; value: number[] }
@@ -65,7 +71,6 @@ export function featuresOf(match: Match, seatIndex: number): Features {
     if (v !== 0) values.set(i, (values.get(i) ?? 0) + v)
   }
   const addCard = (block: number, id: string) => add(block * CARDS + cardIndex.get(id)!, CARD_SCALE)
-  const seatBase = CARDS * (2 * seats + 1)
 
   for (let offset = 0; offset < seats; offset++) {
     // Own seat first, then opponents in turn order.
@@ -73,8 +78,8 @@ export function featuresOf(match: Match, seatIndex: number): Features {
     const player = match.players[index]!
     const owned = [...player.deck, ...gridCards(player.grid)]
     for (const id of owned) addCard(offset, id)
-    for (const id of player.dismissed) addCard(seats + offset, id)
-    const base = seatBase + SEAT_SCALARS * offset
+    for (const id of player.dismissed) addCard(MAX_SEATS + offset, id)
+    const base = SEAT_BASE + SEAT_SCALARS * offset
     add(base, owned.length / 10)
     add(base + 1, player.fame / 10)
     add(base + 2, player.fameGeneratedThisRound / threshold)
@@ -83,9 +88,10 @@ export function featuresOf(match: Match, seatIndex: number): Features {
     add(base + 5, shared.criticsChoiceHolder === player.playerId ? 1 : 0)
     add(base + 6, match.firstPlayerIndex === index ? 1 : 0)
   }
-  for (const id of shared.market.slots) if (id !== null) addCard(2 * seats, id)
+  for (const id of shared.market.slots) if (id !== null) addCard(2 * MAX_SEATS, id)
 
-  const base = seatBase + SEAT_SCALARS * seats
+  add(TABLE_SIZE_BASE + seats - 2, 1)
+  const base = TABLE_BASE
   add(base, shared.round / 10)
   add(base + 1, shared.toonDeck.length / 30)
   add(base + 2, shared.toonDeckDepleted ? 1 : 0)
@@ -95,18 +101,17 @@ export function featuresOf(match: Match, seatIndex: number): Features {
   add(base + 6, shared.fameToTriggerEndgame / 30)
 
   if (shared.resetEffect !== null) {
-    // Both reset effects share a network, but an unspent button is worth
-    // something different under each, so each has its own inputs for it.
+    // An unspent button is worth something different under each reset effect,
+    // so each has its own inputs for it.
     const grid = shared.resetEffect === 'grid'
-    const buttons = inputCount(seats)
     for (let offset = 0; offset < seats; offset++) {
       const player = match.players[(seatIndex + offset) % seats]!
-      const at = buttons + BUTTON_SEAT_SCALARS * offset
+      const at = BUTTON_BASE + BUTTON_SEAT_SCALARS * offset
       add(at + (grid ? 0 : 1), player.bigButtonFaceUp ? 1 : 0)
       add(at + 2, shared.gridReset?.asked.includes(player.playerId) ? 1 : 0)
       add(at + 3, shared.gridReset?.optedIn.includes(player.playerId) ? 1 : 0)
     }
-    const table = buttons + BUTTON_SEAT_SCALARS * seats
+    const table = BUTTON_TABLE_BASE
     const own = match.players[seatIndex]!
     add(table + (grid ? 0 : 1), 1)
     add(table + 2, shared.phase === 'gridReset' ? 1 : 0)
@@ -246,17 +251,7 @@ export function scoreWithNet(weights: Float32Array, match: Match, seatId: Player
 }
 
 export function supportsValueNet(match: Match): boolean {
-  return match.players.length >= 2 && match.players.length <= 4
-}
-
-// A Match doesn't record which season it was set up with, but its cards say.
-export function seasonOf(match: Match): Season {
-  const seasons = new Set<number>()
-  const see = (ids: (string | null)[]) => ids.forEach((id) => id !== null && seasons.add(cards[id]!.season))
-  see(match.shared.toonDeck)
-  see(match.shared.market.slots)
-  for (const p of match.players) see([...p.deck, ...gridCards(p.grid), ...p.dismissed])
-  return seasons.size > 1 ? 'both' : seasons.has(2) ? 2 : 1
+  return match.players.length >= 2 && match.players.length <= MAX_SEATS
 }
 
 // Weights file: one float32 scale, then every weight as an int16 multiple of it.
@@ -268,8 +263,8 @@ export function encodeWeights(weights: Float32Array): Uint8Array {
   return bytes
 }
 
-export function decodeWeights(buffer: ArrayBuffer, seats: number, bigButton = false): Float32Array {
-  const expected = 4 + weightCount(seats, bigButton) * 2
+export function decodeWeights(buffer: ArrayBuffer): Float32Array {
+  const expected = 4 + WEIGHTS * 2
   if (buffer.byteLength !== expected) {
     throw new Error(`ai/valueNet.ts: weights are ${buffer.byteLength} bytes, expected ${expected} — the card list or inputs changed, retrain (see VALUE-NET.md)`)
   }
@@ -277,44 +272,22 @@ export function decodeWeights(buffer: ArrayBuffer, seats: number, bigButton = fa
   return Float32Array.from(new Int16Array(buffer, 4), (w) => w * scale)
 }
 
-// Spelled out one by one because Vite only finds and ships assets written as a
-// literal `new URL('...', import.meta.url)`.
-const WEIGHT_URLS: Record<string, URL> = {
-  '1-2': new URL('./weights/s1-p2.bin', import.meta.url),
-  '1-3': new URL('./weights/s1-p3.bin', import.meta.url),
-  '1-4': new URL('./weights/s1-p4.bin', import.meta.url),
-  '2-2': new URL('./weights/s2-p2.bin', import.meta.url),
-  '2-3': new URL('./weights/s2-p3.bin', import.meta.url),
-  '2-4': new URL('./weights/s2-p4.bin', import.meta.url),
-  'both-2': new URL('./weights/both-p2.bin', import.meta.url),
-  'both-3': new URL('./weights/both-p3.bin', import.meta.url),
-  'both-4': new URL('./weights/both-p4.bin', import.meta.url),
-  '1-2-button': new URL('./weights/s1-p2-button.bin', import.meta.url),
-  '1-3-button': new URL('./weights/s1-p3-button.bin', import.meta.url),
-  '1-4-button': new URL('./weights/s1-p4-button.bin', import.meta.url),
-  '2-2-button': new URL('./weights/s2-p2-button.bin', import.meta.url),
-  '2-3-button': new URL('./weights/s2-p3-button.bin', import.meta.url),
-  '2-4-button': new URL('./weights/s2-p4-button.bin', import.meta.url),
-  'both-2-button': new URL('./weights/both-p2-button.bin', import.meta.url),
-  'both-3-button': new URL('./weights/both-p3-button.bin', import.meta.url),
-  'both-4-button': new URL('./weights/both-p4-button.bin', import.meta.url),
-}
+// Vite only finds and ships assets written as a literal
+// `new URL('...', import.meta.url)`.
+const WEIGHTS_URL = new URL('./weights/match-bot.bin', import.meta.url)
 
-const loaded = new Map<string, Promise<Float32Array>>()
+let loaded: Promise<Float32Array> | undefined
 
-export function loadWeights(season: Season, seats: number, bigButton = false): Promise<Float32Array> {
-  const key = `${season}-${seats}${bigButton ? '-button' : ''}`
-  let weights = loaded.get(key)
-  if (!weights) {
-    weights = fetch(WEIGHT_URLS[key]!, { signal: AbortSignal.timeout(15_000) })
+export function loadWeights(): Promise<Float32Array> {
+  if (!loaded) {
+    loaded = fetch(WEIGHTS_URL, { signal: AbortSignal.timeout(15_000) })
       .then((res) => {
         if (!res.ok) throw new Error(`ai/valueNet.ts: couldn't load bot weights (${res.status})`)
         return res.arrayBuffer()
       })
-      .then((buffer) => decodeWeights(buffer, seats, bigButton))
+      .then(decodeWeights)
     // Don't cache a failure: a dropped connection should be retryable.
-    weights.catch(() => loaded.delete(key))
-    loaded.set(key, weights)
+    loaded.catch(() => (loaded = undefined))
   }
-  return weights
+  return loaded
 }

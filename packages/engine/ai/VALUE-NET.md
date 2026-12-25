@@ -2,7 +2,7 @@
 
 `valueNet.ts` plays every multiplayer match. It is a small neural network that estimates a seat's chance of winning from a position. To choose a move, the bot applies each legal action once and picks the result it rates highest. This is the approach used by the digital Race for the Galaxy, and by TD-Gammon before it.
 
-There is one network per season choice (1, 2, both) and player count (2, 3, 4), in `weights/`, and another nine (`-button`) for Big Button matches, each covering both reset effects. A match downloads only the one it needs (32-60 KB).
+One network (`weights/match-bot.bin`, 116 KB) plays every table size, season choice and Big Button setting. Its inputs have room for four seats. Empty seats stay at zero, and three inputs say how many are playing.
 
 ## It doesn't use hidden information
 
@@ -13,22 +13,35 @@ The Monte Carlo bot (`core.ts`) does peek. Its playouts start from the real matc
 ## Training
 
 ```
-bun run packages/engine/ai/train-value-net.ts <1|2|both> <2|3|4> [games] [workers]
+bun run packages/engine/ai/train-value-net.ts <games> [workers] [continue] [first seed]
 ```
 
-The network starts from random weights and plays itself, with some random moves mixed in. After each batch, every position is nudged toward a blend of the final result and what the network thought of the positions that followed (temporal-difference learning, lambda 0.8). The shipped files used 200,000 games at 2 seats, 120,000 at 3 and 100,000 at 4, with 4 workers each. That took 13-20 minutes per file with three training at once.
+The network starts from random weights and plays itself, with some random moves mixed in. After each batch, every position is nudged toward a blend of the final result and what the network thought of the positions that followed (temporal-difference learning, lambda 0.8). Each batch mixes all table sizes and season choices, and half the games use the Big Button.
 
-The exception is `s2-p3.bin`: a second run with a different seed (`makeRng(11)` in `train-value-net.ts`) and 250,000 games. The first file only drew level with the Monte Carlo bot. Two other changes were tried there and did not help: lambda 0.95 and 96 hidden units.
-
-The Big Button networks start from the finished ordinary ones, with a few extra inputs (whose button is unspent, who has answered in the Final Flip), so train the ordinary one first:
+The shipped file had 600,000 games from random weights (43 minutes on a MacBook with 6 workers), then 2,400,000 more with `continue`, which uses a lower learning rate (2 hours 50 minutes):
 
 ```
-bun run packages/engine/ai/train-value-net.ts <1|2|both> <2|3|4> 150000 4 button
+bun run packages/engine/ai/train-value-net.ts 600000 6
+bun run packages/engine/ai/train-value-net.ts 2400000 6 continue 50000000
 ```
 
-That took 10-25 minutes per file with three training at once. What a button press does is mostly luck, so those moves are averaged over 100 re-deals instead of 1-8 (`chanceSamples`). On a single re-deal the bot would press it whenever that one deal happened to look good.
+What a button press does is mostly luck, so those moves are averaged over 100 re-deals instead of 1-8 (`chanceSamples`). On a single re-deal the bot would press it whenever that one deal happened to look good.
 
-**Retrain all eighteen when** a card is added, removed or renamed, a card's effect or a rule changes, or `featuresOf` changes. A changed card list or input count makes `decodeWeights` throw (and `valueNet.test.ts` fail). A changed effect or rule does NOT: the bot just quietly plays by the old rules.
+**Retrain when** a card is added, removed or renamed, a card's effect or a rule changes, or `featuresOf` changes. A changed card list or input count makes `decodeWeights` throw (and `valueNet.test.ts` fail). A changed effect or rule does NOT: the bot just quietly plays by the old rules.
+
+## One network instead of eighteen
+
+There used to be eighteen: one for each season choice and table size, with and without the Big Button, 48 hidden units each and about 2.5 million training games between them. After 600,000 games the single network was 1 to 4 points behind most of them. After 3,000,000 it was ahead of 16 and behind 2, neither by a clear margin. Win rate of the single network against a table of the old one for that setup, both choosing moves like Extreme without play-outs (1,500 games each, about ±2.5):
+
+| Seats | Even | Season 1 | Season 2 | Both | Season 1, button | Season 2, button | Both, button |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2 | 50% | 50.3% | 54.1% | 50.3% | 53.6% | 50.2% | 48.2% |
+| 3 | 33% | 37.8% | 35.5% | 35.9% | 36.6% | 34.3% | 34.4% |
+| 4 | 25% | 26.3% | 27.1% | 30.3% | 23.9% | 29.1% | 27.4% |
+
+With play-outs on and the same time limit for both, it is about even: 0.8 points ahead over 1,440 games across 15 setups, give or take 2.5. Easy, Normal and Hard came out 0.7, 3.6 and 3.0 points stronger on average than with the old networks (3,600 games each), so the noise settings were left alone.
+
+The old files are in git history before this change. **The Monte Carlo, planning, play-out and difficulty numbers below were all measured with those eighteen.**
 
 ## Measuring
 
@@ -46,7 +59,7 @@ Win rate of `net-extreme` against a table of `mc-extreme` (95% margin, number of
 
 The network takes about 4 ms per decision on one core; `mc-extreme` takes 12-24 seconds. Against `fair-extreme`, the same search without the peeking, it won 63.0% ±18.2 at 3 seats in season 2 (27 games).
 
-Big Button matches, with the `-button` networks (add `grid` or `market` as the last argument, after workers and first seed):
+Big Button matches (add `grid` or `market` as the last argument, after workers and first seed):
 
 | Reset | Seats | Even | Season 1 | Season 2 | Both | All |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -61,15 +74,13 @@ The 12-game cells say little alone; go by the last column. The peeking helps `mc
 
 ## Planning the turn
 
-Extreme also plays out up to two more of its own moves this turn before judging a candidate (`lookahead` in `scoreWithNet`). It's a small gain: averaged over all eighteen networks, about 1.5 points more wins than judging each move alone (1,000 games each, 4.7 standard errors above even). It is skipped while a Big Button move is on offer, because a reset can't be judged the same way. The Monte Carlo tables above were measured without it.
-
-`both-p4-button.bin` was then trained for another 120,000 games from its first version, at a quarter of the learning rate. That beat the first version 27.2% to an even 25% (5,000 games). The Monte Carlo table above used the first version.
+Extreme also plays out up to two more of its own moves this turn before judging a candidate (`lookahead` in `scoreWithNet`). It's a small gain: averaged over the eighteen networks, about 1.5 points more wins than judging each move alone (1,000 games each, 4.7 standard errors above even). It is skipped while a Big Button move is on offer, because a reset can't be judged the same way. The Monte Carlo tables above were measured without it.
 
 ## Playing out close calls
 
 When its best moves score within 0.06 of each other, Extreme plays each of them (four at most) out to the next deal on the same re-dealt cards, with every seat choosing by the network, and picks the best average (`playOut`). It does up to 100 of these per move, or as many as fit in 0.55 seconds, which is inside the pause a bot makes anyway. A slower device does fewer.
 
-With 32 play-outs per move it won 5.7 points more often on average than without them, over 13 of the 18 networks (400 games each, ahead in all 13). The shipped version, against the same bot without play-outs, on a machine that was busy with other work:
+With 32 play-outs per move it won 5.7 points more often on average than without them, over 13 of the eighteen networks (400 games each, ahead in all 13). The shipped version, against the same bot without play-outs, on a machine that was busy with other work:
 
 | Match             | Win rate         | Even |
 | ----------------- | ---------------- | ---- |

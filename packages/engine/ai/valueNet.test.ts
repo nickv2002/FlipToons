@@ -6,9 +6,8 @@ import type { Season } from '../cards/types'
 import type { Match } from '../state'
 import { NET_DIFFICULTY, prepareMatchDecision, scoreMatchWithNet } from './index'
 import { buildMatchAdapter } from './matchAdapter'
-import { decodeWeights, encodeWeights, featuresOf, hideUnseen, inputCount, loadWeights, playOut, scoreWithNet, seasonOf, supportsValueNet, weightCount } from './valueNet'
+import { BUTTON_BASE, decodeWeights, encodeWeights, featuresOf, hideUnseen, INPUTS, loadWeights, playOut, scoreWithNet, supportsValueNet, TABLE_SIZE_BASE, WEIGHTS } from './valueNet'
 
-const SEASONS: Season[] = [1, 2, 'both']
 const SEATS = [2, 3, 4]
 
 // Whoever is up first in the opening Market phase.
@@ -23,26 +22,20 @@ function atMarket(seed: number, seats = 2, season: Season = 1): { match: Match; 
 }
 
 describe('shipped weights', () => {
-  for (const season of SEASONS) {
-    for (const seats of SEATS) {
-      for (const bigButton of [false, true]) {
-        test(`season ${season} at ${seats} seats${bigButton ? ' with the Big Button' : ''} load and fit the current card list`, async () => {
-          const weights = await loadWeights(season, seats, bigButton)
-          expect(weights.length).toBe(weightCount(seats, bigButton))
-          expect(weights.every(Number.isFinite)).toBe(true)
-        })
-      }
-    }
-  }
+  test('load and fit the current card list', async () => {
+    const weights = await loadWeights()
+    expect(weights.length).toBe(WEIGHTS)
+    expect(weights.every(Number.isFinite)).toBe(true)
+  })
 
   test('a file of the wrong size is refused instead of misread', () => {
-    expect(() => decodeWeights(new ArrayBuffer(100), 2)).toThrow(/retrain/)
+    expect(() => decodeWeights(new ArrayBuffer(100))).toThrow(/retrain/)
   })
 
   test('survive the round trip through the file format', () => {
     const rng = makeRng(3)
-    const weights = Float32Array.from({ length: weightCount(2) }, () => rng() * 4 - 2)
-    const back = decodeWeights(encodeWeights(weights).buffer as ArrayBuffer, 2)
+    const weights = Float32Array.from({ length: WEIGHTS }, () => rng() * 4 - 2)
+    const back = decodeWeights(encodeWeights(weights).buffer as ArrayBuffer)
     expect(weights.every((w, i) => Math.abs(w - back[i]!) < 1e-4)).toBe(true)
   })
 })
@@ -53,7 +46,8 @@ describe('featuresOf', () => {
       const { match } = atMarket(4, seats, 'both')
       for (let seat = 0; seat < seats; seat++) {
         const { index, value } = featuresOf(match, seat)
-        expect(Math.max(...index)).toBeLessThan(inputCount(seats))
+        expect(Math.max(...index)).toBeLessThan(INPUTS)
+        expect(index.filter((i) => i >= BUTTON_BASE)).toEqual([TABLE_SIZE_BASE + seats - 2])
         expect(value.every(Number.isFinite)).toBe(true)
       }
     }
@@ -98,7 +92,7 @@ describe('scoreMatchWithNet', () => {
   })
 
   test('looking ahead only changes moves that leave the turn open', async () => {
-    const weights = await loadWeights(1, 2)
+    const weights = await loadWeights()
     let changed = 0
     for (let seed = 1; seed <= 10; seed++) {
       const { match, seat } = atMarket(seed)
@@ -114,7 +108,7 @@ describe('scoreMatchWithNet', () => {
   })
 
   test('playing out the close calls only reorders them, and gives up if time runs out', async () => {
-    const weights = await loadWeights(1, 2)
+    const weights = await loadWeights()
     let reordered = 0
     for (let seed = 1; seed <= 10; seed++) {
       const { match, seat } = atMarket(seed)
@@ -130,7 +124,7 @@ describe('scoreMatchWithNet', () => {
 
   test('finishes a full game at every table size', async () => {
     for (const seats of SEATS) {
-      const weights = await loadWeights(1, seats)
+      const weights = await loadWeights()
       const rng = makeRng(8)
       let match = buildNewMatch(8, seats, 1)
       for (let step = 0; match.shared.phase !== 'ended' && step < 3000; step++) {
@@ -148,12 +142,11 @@ describe('Big Button', () => {
     for (const bigButton of [null, 'grid', 'market'] as const) expect(supportsValueNet(buildNewMatch(1, 2, 1, { bigButton }))).toBe(true)
   })
 
-  test('its inputs come after all the ordinary ones, and a spent button changes them', () => {
+  test('a spent button changes its inputs', () => {
     for (const bigButton of ['grid', 'market'] as const) {
       const match = buildNewMatch(3, 3, 1, { bigButton })
-      const button = (m: Match) => featuresOf(m, 0).index.filter((i) => i >= inputCount(3))
+      const button = (m: Match) => featuresOf(m, 0).index.filter((i) => i >= BUTTON_BASE && i < TABLE_SIZE_BASE)
       expect(button(match).length).toBeGreaterThan(0)
-      expect(Math.max(...button(match))).toBeLessThan(inputCount(3, true))
       const spent = { ...match, players: match.players.map((p, i) => (i === 1 ? { ...p, bigButtonFaceUp: false } : p)) }
       expect(button(spent)).not.toEqual(button(match))
     }
@@ -163,7 +156,7 @@ describe('Big Button', () => {
   // and is scored from the result instead of an estimate.
   test('plays full games to the end, pressing the button along the way', async () => {
     for (const bigButton of ['grid', 'market'] as const) {
-      const weights = await loadWeights(1, 2, true)
+      const weights = await loadWeights()
       const rng = makeRng(4)
       const kinds = new Set<string>()
       for (let seed = 1; seed <= 8; seed++) {
@@ -182,8 +175,4 @@ describe('Big Button', () => {
       if (bigButton === 'grid') expect(kinds.has('bigButtonDecision')).toBe(true)
     }
   })
-})
-
-test('seasonOf reads the season back off the cards', () => {
-  for (const season of SEASONS) for (const seats of SEATS) expect(seasonOf(buildNewMatch(3, seats, season))).toBe(season)
 })

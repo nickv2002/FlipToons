@@ -9,7 +9,7 @@ import type { Match, PlayerId } from '../state'
 import { chooseBestAction, evaluateAction, evaluateCandidates } from './core'
 import type { AiOptions, ScoredAction } from './core'
 import { buildMatchAdapter, advanceToBotDecision } from './matchAdapter'
-import { loadWeights, playOut, scoreWithNet, seasonOf, supportsValueNet } from './valueNet'
+import { loadWeights, playOut, scoreWithNet, supportsValueNet } from './valueNet'
 import type { NetOptions } from './valueNet'
 
 export type { AiOptions, ScoredAction }
@@ -34,7 +34,7 @@ export const EXTREME_PLAYOUTS = { playouts: 100, budgetMs: 550 }
 
 // `at` must already be at a real decision for the bot (prepareMatchDecision).
 export async function scoreMatchWithNet(at: Match, botSeatId: PlayerId, difficulty: MatchDifficulty): Promise<ScoredAction<MatchAction>[]> {
-  const weights = await loadWeights(seasonOf(at), at.players.length, at.shared.resetEffect !== null)
+  const weights = await loadWeights()
   const rng = makeRng(Date.now() >>> 0)
   const ranked = scoreWithNet(weights, at, botSeatId, { rng, ...NET_DIFFICULTY[difficulty] })
   return difficulty === 'extreme' ? playOut(weights, at, botSeatId, ranked, { rng, ...EXTREME_PLAYOUTS }) : ranked

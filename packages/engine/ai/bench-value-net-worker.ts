@@ -40,7 +40,7 @@ function choose(spec: string, weights: Float32Array, match: Match, seat: PlayerI
 }
 
 async function runGame({ seed, season, seats, a, b, seatOfA, bigButton }: ValueNetBenchTask): Promise<ValueNetBenchResult> {
-  const weights = await loadWeights(season, seats, bigButton !== null)
+  const weights = await loadWeights()
   const rng = makeRng(seed * 31 + 5)
   let match = buildNewMatch(seed, seats, season, { bigButton })
   const adapters = match.players.map((p) => buildMatchAdapter(p.playerId))

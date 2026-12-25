@@ -126,7 +126,7 @@ test.describe('bots', () => {
       await expect(human.page.getByTestId('game-over')).toBeVisible()
       expect(tally.errors.filter((e) => e.toLowerCase().includes('server error'))).toEqual([])
       expect(warnings.filter((w) => w.includes('Bot network unavailable'))).toEqual([])
-      expect(weights.some((url) => url.includes('s1-p2-button'))).toBe(true)
+      expect(weights.some((url) => url.includes('match-bot'))).toBe(true)
 
       await human.page.context().close()
     })

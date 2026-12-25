@@ -2,7 +2,7 @@
 
 `valueNet.ts` plays every multiplayer match. It is a small neural network that estimates a seat's chance of winning from a position. To choose a move, the bot applies each legal action once and picks the result it rates highest. This is the approach used by the digital Race for the Galaxy, and by TD-Gammon before it.
 
-One network (`weights/match-bot.bin`, 116 KB) plays every table size, season choice and Big Button setting. Its inputs have room for four seats. Empty seats stay at zero, and three inputs say how many are playing.
+One network (`weights/match-bot.bin`, 116 KB, about 96 KB as downloaded) plays every table size, season choice and Big Button setting. Its inputs have room for four seats. Empty seats stay at zero, and three inputs say how many are playing.
 
 ## It doesn't use hidden information
 

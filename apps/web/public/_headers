@@ -1,0 +1,5 @@
+# The bot's weights. Cloudflare only compresses the content types on its list,
+# and the default for .bin (application/octet-stream) isn't on it. This one is,
+# and the code that reads the file ignores the type.
+/assets/*.bin
+  Content-Type: application/x-protobuf

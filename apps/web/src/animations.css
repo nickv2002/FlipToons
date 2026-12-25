@@ -64,6 +64,12 @@
   animation: none;
 }
 
+/* See MatchView's alreadyDealt. */
+[data-animation-speed='slow'] [data-already-dealt] .card--dealt,
+[data-animation-speed='fast'] [data-already-dealt] .card--dealt {
+  animation: none;
+}
+
 /* The turn passing from one board to the next. */
 [data-animation-speed='slow'] .round-view__grid-body {
   transition: opacity 0.35s ease;

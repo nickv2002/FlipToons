@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cardsById } from '../../../../packages/engine/setup'
 import { deckPlacementTargets, gridResetDecider, matchRoundFame } from '../../../../packages/engine/match'
 import { viewOf } from '../../../../packages/engine/state'
@@ -100,6 +100,13 @@ export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch,
   // player's own board when it falls back to the read-only BoardPane outside
   // Market phase.
   const isFreshDeal = useFreshDeal(match.shared.round)
+  // Your board is a different component once the Market opens. If an ability
+  // held that up, this round's cards were already dealt.
+  const dealtBeforeMarket = useRef<number | null>(null)
+  useEffect(() => {
+    if (phase !== 'market') dealtBeforeMarket.current = match.shared.round
+  }, [phase, match.shared.round])
+  const alreadyDealt = phase === 'market' && dealtBeforeMarket.current === match.shared.round
 
   // One overlay, keyed by whichever player's deck or dismissed pile was
   // opened — covers your own board's non-market fallback and every opponent
@@ -226,7 +233,7 @@ export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch,
           while yours simply wasn't on the page. Outside Market there is
           nothing to click, so it falls back to the same read-only BoardPane
           the opponents get. */}
-      <section className="match__mine" data-testid="my-board">
+      <section className="match__mine" data-already-dealt={alreadyDealt || undefined} data-testid="my-board">
         <h3 className="match__mine-title">
           Your board{phase !== 'market' ? '' : isMyTurn ? (me.pendingDeckPlacement ? ' (choose a deck first)' : '') : ' (not your turn)'}
         </h3>

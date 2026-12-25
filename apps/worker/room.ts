@@ -212,7 +212,10 @@ export class RoomDurableObject extends DurableObject<Env> {
     if (!this.room) return
     const staleAt = this.room.lastActivity + ROOM_TTL_MS
     const next = this.room.turnTimeoutDeadline ? Math.min(this.room.turnTimeoutDeadline, staleAt) : staleAt
-    await this.ctx.storage.setAlarm(next)
+    // Setting the alarm is a billed write, so one that is already early enough
+    // stays: alarm() puts it back if it fires before anything is due.
+    const current = await this.ctx.storage.getAlarm()
+    if (current === null || next < current) await this.ctx.storage.setAlarm(next)
   }
 
   private touch(): void {
@@ -744,7 +747,7 @@ export class RoomDurableObject extends DurableObject<Env> {
   // webSocketClose reassigns hostPlayerId to a connected heir immediately on
   // drop (mid-match too, as of the host-only compute change), so this check
   // and that reassignment are what keep a bot seat from freezing for good —
-  // this alarm covers the gap until a heir exists at all (every seat gone).
+  // strandingSeat leaves a table nobody is at alone until someone is back.
   private seatIsStranded(room: Room, seat: Seat): boolean {
     if (!seat.connected) return true
     if (seat.isBot) return !room.seats.some((s) => s.playerId === room.hostPlayerId && s.connected)
@@ -753,6 +756,13 @@ export class RoomDurableObject extends DurableObject<Env> {
 
   private strandingSeat(room: Room): Seat | undefined {
     if (!room.started) return undefined
+    // With nobody at the table there is no one to keep the game moving for, so
+    // it waits for whoever comes back, and is evicted if no one does. Playing
+    // on for a table everyone has left goes round forever: seats that only end
+    // their turns may never reach the endgame, and each skip counts as
+    // activity, so eviction never comes either. A few dozen rooms like that
+    // used up the account's daily storage writes.
+    if (!room.seats.some((s) => !s.isBot && s.connected)) return undefined
 
     // A post-fame choice (a mandatory Skunk dismissal, say) blocks the Market
     // phase from opening for anyone until EVERY seat that owes one has
@@ -791,8 +801,11 @@ export class RoomDurableObject extends DurableObject<Env> {
   // thinking is not on a clock.
   private async armTurnTimeout(room: Room, timeoutMs: number = TURN_TIMEOUT_MS): Promise<void> {
     const seat = this.strandingSeat(room)
-    room.turnTimeoutDeadline = seat ? Date.now() + timeoutMs : undefined
-    await this.persist()
+    const deadline = seat ? Date.now() + timeoutMs : undefined
+    if (deadline !== room.turnTimeoutDeadline) {
+      room.turnTimeoutDeadline = deadline
+      await this.persist()
+    }
     await this.scheduleAlarm()
   }
 

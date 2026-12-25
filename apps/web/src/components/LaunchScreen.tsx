@@ -4,6 +4,7 @@ import type { ResetEffect } from '../../../../packages/engine/state'
 import type { Season } from '../../../../packages/engine/cards/types'
 import type { ConnectionState } from '../useMatch'
 import { NewGameForm } from './NewGameForm'
+import { LandingStage } from './LandingStage'
 import { MultiplayerStart } from './MultiplayerStart'
 
 export type LaunchStep = 'pick' | 'solo' | 'host' | 'join'
@@ -21,9 +22,10 @@ export type LaunchScreenProps = {
   onJoin: (roomCode: string, name: string) => void
   connection: ConnectionState
   initialRoomCode?: string | null
+  animated: boolean
 }
 
-export function LaunchScreen({ step, onPick, onBack, onStartSolo, onHost, onJoin, connection, initialRoomCode }: LaunchScreenProps) {
+export function LaunchScreen({ step, onPick, onBack, onStartSolo, onHost, onJoin, connection, initialRoomCode, animated }: LaunchScreenProps) {
   if (step === 'solo') {
     return <NewGameForm onStart={onStartSolo} onBack={onBack} />
   }
@@ -43,7 +45,7 @@ export function LaunchScreen({ step, onPick, onBack, onStartSolo, onHost, onJoin
 
   return (
     <div className="mode-picker">
-      <h1>FlipToons</h1>
+      <LandingStage animated={animated} />
       <div className="mode-picker__grid">
         <button type="button" className="mode-card mode-card--solo" data-testid="mode-solo" onClick={() => onPick('solo')}>
           <span className="mode-card__icon">🎲</span>
@@ -51,10 +53,10 @@ export function LaunchScreen({ step, onPick, onBack, onStartSolo, onHost, onJoin
           <span className="mode-card__subtitle">Play against the clock</span>
         </button>
 
-        <button type="button" className="mode-card mode-card--host" data-testid="mode-host" onClick={() => onPick('host')}>
-          <span className="mode-card__icon">🌐</span>
-          <span className="mode-card__label">Host a table</span>
-          <span className="mode-card__subtitle">Invite others, or add bots</span>
+        <button type="button" className="mode-card mode-card--table" data-testid="mode-host" onClick={() => onPick('host')}>
+          <span className="mode-card__icon">🧑‍🤝‍🧑</span>
+          <span className="mode-card__label">Table</span>
+          <span className="mode-card__subtitle">Play friends, smart bots, or both</span>
         </button>
 
         <button type="button" className="mode-card mode-card--join" data-testid="mode-join" onClick={() => onPick('join')}>

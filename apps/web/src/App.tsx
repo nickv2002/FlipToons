@@ -26,8 +26,8 @@ import { buildFameLabels, fameSummaryEntries } from './logSummary'
 // The previous "host online" mode was neither: it hosted a SOLO game that any
 // number of browsers jointly drove, sharing one grid and one fame pool.
 //
-// Both start from the same launch screen: three big cards (Solo / Host a
-// table / Join a Game), each leading into its own config panel.
+// Both start from the same launch screen: Solo and Table side by
+// side, Join a Game under them, each leading into its own config panel.
 //
 // Both also share ONE TopBar and ONE LogDrawer, rendered here. They used to be
 // per-mode: MatchView printed a header and the RoundView nested inside it
@@ -126,6 +126,7 @@ export function App() {
       onJoin={match.joinRoom}
       connection={match.connection}
       initialRoomCode={urlRoom}
+      animated={animationSpeed !== 'off'}
     />
   )
 

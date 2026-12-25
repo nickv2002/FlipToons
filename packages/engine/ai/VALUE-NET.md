@@ -41,6 +41,8 @@ There used to be eighteen: one for each season choice and table size, with and w
 
 With play-outs on and the same time limit for both, it is about even: 0.8 points ahead over 1,440 games across 15 setups, give or take 2.5. Easy, Normal and Hard came out 0.7, 3.6 and 3.0 points stronger on average than with the old networks (3,600 games each), so the noise settings were left alone.
 
+**More training has stopped paying off.** Another 4,000,000 games (7,000,000 in all, 4 hours 40 minutes) gained 0.7 points on average, give or take 0.6, over 27 setups of 900 games each without play-outs. No setup moved by more than 4 points. That is too small to notice at the table, so the 3,000,000-game file stayed. A stronger bot would need a different network or better inputs, not a longer run.
+
 The old files are in git history before this change. **The Monte Carlo, planning, play-out and difficulty numbers below were all measured with those eighteen.**
 
 ## Measuring

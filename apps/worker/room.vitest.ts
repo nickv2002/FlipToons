@@ -7,7 +7,7 @@
 import { env, evictDurableObject, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare:test'
 import { afterEach, describe, expect, test } from 'vitest'
 import type { ClientMessage, CreateRoomResponse, ServerMessage } from './protocol'
-import { MAX_LOG_LINES } from './room'
+import { MAX_LOG_LINES, ROOM_TTL_MS } from './room'
 
 type Client = {
   ws: WebSocket
@@ -795,7 +795,9 @@ describe('bot rooms', () => {
     expect(err.code).toBe('illegalAction')
   })
 
-  test('the bot seat is eligible for playForAbsentSeat when the host disconnects', async () => {
+  // It used to play on, once a minute forever, and never go idle enough to be
+  // evicted: that is how abandoned bot games used up the day's storage writes.
+  test('a game everyone has left waits for them instead of playing itself', async () => {
     const created = await createRoom({ name: 'Ana', season: 1, seed: 1, bots: ['normal'], fameToTriggerEndgame: 999 })
     const host = await connect(created.roomCode)
     opened.push(host)
@@ -804,31 +806,61 @@ describe('bot rooms', () => {
     host.drain('lobby')
     host.send({ type: 'start' })
     await host.next('state')
-
-    const stub = ROOMS.getByName(created.roomCode)
-    await runInDO(stub, async (instance: any) => {
-      const room = await instance.ctx.storage.get('room')
-      room.match.shared.phase = 'market'
-      room.match.activePlayerIndex = room.match.turnOrder.indexOf('p1')
-      await instance.ctx.storage.put('room', room)
-      instance.room = room
-    })
-
     host.close()
     await new Promise((r) => setTimeout(r, 50))
+
+    const stub = ROOMS.getByName(created.roomCode)
+    let before = ''
+    let lastActivity = 0
     await runInDO(stub, async (instance: any) => {
-      const room = await instance.ctx.storage.get('room')
+      const { room } = instance
+      expect(room.turnTimeoutDeadline).toBeUndefined()
+      // A room already caught in the old loop has a deadline and an alarm set.
       room.turnTimeoutDeadline = Date.now() - 1
-      await instance.ctx.storage.put('room', room)
-      instance.room = room
+      await instance.ctx.storage.setAlarm(Date.now() + 60_000)
+      before = JSON.stringify(room.match)
+      lastActivity = room.lastActivity
     })
-    const ran = await runAlarm(stub)
-    expect(ran).toBe(true)
+    expect(await runAlarm(stub)).toBe(true)
 
     await runInDO(stub, async (instance: any) => {
-      const room = await instance.ctx.storage.get('room')
-      expect(room.log.some((l: any) => l.text.includes('was skipped'))).toBe(true)
+      expect(JSON.stringify(instance.room.match)).toBe(before)
+      expect(instance.room.lastActivity).toBe(lastActivity)
+      // Nothing left to wake up for but the eviction.
+      expect(await instance.ctx.storage.getAlarm()).toBe(lastActivity + ROOM_TTL_MS)
+      instance.room.lastActivity = Date.now() - ROOM_TTL_MS
     })
+    await runAlarm(stub)
+    await runInDO(stub, async (instance: any) => {
+      expect(instance.room).toBeNull()
+      expect(await instance.ctx.storage.get('room')).toBeUndefined()
+    })
+  })
+
+  test('an ordinary move costs one storage write', async () => {
+    const created = await createRoom({ name: 'Ana', season: 1, seed: 1, bots: ['normal'], fameToTriggerEndgame: 999 })
+    const host = await connect(created.roomCode)
+    opened.push(host)
+    host.send({ type: 'join', name: 'Ana', reconnectToken: created.reconnectToken })
+    await host.next('seated')
+    host.send({ type: 'start' })
+    let { match } = await host.next('state')
+    const stub = ROOMS.getByName(created.roomCode)
+    await runInDO(stub, (instance: any) => {
+      for (const p of instance.room.match.players) Object.assign(p, { pendingPostFameChoice: null, pendingOnHireChoice: null })
+      instance.room.match.shared.phase = 'market'
+      match = instance.room.match
+      const { storage } = instance.ctx
+      instance.writes = 0
+      for (const method of ['put', 'setAlarm'] as const) {
+        const original = storage[method].bind(storage)
+        storage[method] = (...args: unknown[]) => (instance.writes++, original(...args))
+      }
+    })
+    host.send({ type: 'action', action: { kind: 'endTurn' }, asSeat: match.turnOrder[match.activePlayerIndex] })
+    await host.next('state')
+    await new Promise((r) => setTimeout(r, 50))
+    await runInDO(stub, (instance: any) => expect(instance.writes).toBe(1))
   })
 
   test('the host can retarget an existing bot seat to Extreme without re-adding it', async () => {

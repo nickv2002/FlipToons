@@ -375,7 +375,6 @@ button {
 
 /* ---------- New game form ---------- */
 
-.mode-picker,
 .config-panel {
   max-width: 560px;
   margin: 3rem auto;
@@ -384,76 +383,8 @@ button {
   gap: 1rem;
 }
 
-.mode-picker h1,
 .config-panel h1 {
   text-align: center;
-}
-
-.mode-picker__grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1rem;
-}
-
-@media (max-width: 480px) {
-  .mode-picker__grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.mode-card {
-  min-height: 96px;
-  padding: 1rem 1.25rem;
-  border-radius: 12px;
-  border: 2px solid var(--mode-card-color, var(--color-accent));
-  background: var(--mode-card-bg, var(--color-accent-bg));
-  color: canvastext;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 0.3rem;
-  text-align: left;
-  transition: transform 0.1s ease, box-shadow 0.1s ease;
-}
-
-.mode-card:hover {
-  box-shadow: 0 0 0 2px var(--mode-card-color, var(--color-accent));
-}
-
-.mode-card:active {
-  transform: scale(0.97);
-}
-
-.mode-card--solo {
-  --mode-card-color: var(--color-accent);
-  --mode-card-bg: var(--color-accent-bg);
-  grid-column: 1 / -1;
-}
-
-.mode-card--host {
-  --mode-card-color: var(--color-positive);
-  --mode-card-bg: var(--color-positive-bg);
-}
-
-.mode-card--join {
-  --mode-card-color: var(--color-warning);
-  --mode-card-bg: var(--color-warning-bg);
-}
-
-.mode-card__icon {
-  font-size: 1.75rem;
-  line-height: 1;
-}
-
-.mode-card__label {
-  font-weight: 700;
-  font-size: 1.05rem;
-}
-
-.mode-card__subtitle {
-  font-size: 0.8rem;
-  opacity: 0.75;
 }
 
 .game-links {
@@ -2244,7 +2175,6 @@ img.card__icon {
     grid-template-columns: repeat(3, minmax(72px, 1fr));
   }
 
-  .mode-picker,
   .config-panel {
     margin: 1rem auto;
   }

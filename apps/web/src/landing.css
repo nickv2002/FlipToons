@@ -1,0 +1,279 @@
+/* The start screen: LandingStage's banner and the mode cards under it. */
+
+.mode-picker {
+  max-width: 720px;
+  margin: 1.5rem auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* ---------- Banner ---------- */
+
+/* Its own fixed colors in both themes: it is a picture, not a surface. */
+.landing-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 1.5rem 1rem 1.75rem;
+  border-radius: 20px;
+  background: #d6336c;
+  color: white;
+  text-align: center;
+}
+
+/* A square wide enough that its corners never show while it turns. */
+.landing-stage__rays {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  left: 50%;
+  width: 220%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background:
+    radial-gradient(circle, #ffd43b 0%, transparent 38%),
+    repeating-conic-gradient(#f76707 0deg 10deg, #e8590c 10deg 20deg);
+}
+
+.landing-stage__title {
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  font-family: 'Arial Rounded MT Bold', 'Baloo 2', 'Trebuchet MS', system-ui, sans-serif;
+  font-size: clamp(2.6rem, 13vw, 5rem);
+  font-weight: 900;
+  line-height: 1.1;
+  /* Drawn as shadows because -webkit-text-stroke eats into the letters. */
+  text-shadow:
+    -2px -2px 0 #3b1d5e,
+    2px -2px 0 #3b1d5e,
+    -2px 2px 0 #3b1d5e,
+    2px 2px 0 #3b1d5e,
+    0 6px 0 #3b1d5e;
+}
+
+.landing-stage__title span:nth-child(-n + 4) {
+  color: #ffe066;
+}
+
+.landing-stage__tagline {
+  width: fit-content;
+  margin: 1rem auto;
+  padding: 0.25rem 0.8rem;
+  border-radius: 999px;
+  background: #3b1d5e;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.landing-stage__board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+.toon-flip {
+  height: 84px;
+  perspective: 500px;
+}
+
+.toon-flip__card {
+  position: relative;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+.toon-flip__face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  border: 3px solid #3b1d5e;
+  border-radius: 12px;
+  background: #fff9e8;
+  color: #3b1d5e;
+  backface-visibility: hidden;
+}
+
+.toon-flip__face--reverse {
+  transform: rotateY(180deg);
+}
+
+.toon-flip__face--back {
+  background: repeating-linear-gradient(45deg, #7048e8 0 8px, #5f3dc4 8px 16px);
+}
+
+.toon-flip .card__icon {
+  font-size: 2.2rem;
+}
+
+/* The faces are light in both themes, so dark mode's inverted icons aren't. */
+.toon-flip img.card__icon {
+  filter: none;
+}
+
+.toon-flip__name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Banner motion ---------- */
+
+.landing-stage--animated .landing-stage__rays {
+  animation: landing-rays 60s linear infinite;
+}
+
+.landing-stage--animated .landing-stage__title span {
+  animation: landing-letter 6s ease-in-out calc(1.4s + var(--i) * 0.11s) infinite;
+}
+
+.landing-stage--animated .toon-flip {
+  animation: landing-bob 3.2s ease-in-out calc(var(--i) * -0.55s) infinite;
+}
+
+.landing-stage--animated .toon-flip__card {
+  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1.25);
+}
+
+@keyframes landing-rays {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* A hop and a flip, then a long rest while the wave passes on. */
+@keyframes landing-letter {
+  0% {
+    transform: none;
+  }
+  6% {
+    transform: translateY(-22%) rotateY(180deg);
+  }
+  12%,
+  100% {
+    transform: rotateY(360deg);
+  }
+}
+
+@keyframes landing-bob {
+  50% {
+    transform: translateY(-5px) rotate(1.2deg);
+  }
+}
+
+/* ---------- Mode cards ---------- */
+
+/* Solo and Table side by side at every width, the same size; Join is the
+   smaller one under both. */
+.mode-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 0.75rem;
+}
+
+.mode-card {
+  min-height: 150px;
+  padding: 1.4rem 1rem 1rem;
+  border: none;
+  border-radius: 16px;
+  background: var(--mode-card-bg);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  text-align: center;
+  box-shadow: 0 5px 0 var(--mode-card-edge);
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.mode-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 7px 0 var(--mode-card-edge);
+}
+
+.mode-card:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 var(--mode-card-edge);
+}
+
+.mode-card:focus-visible {
+  outline: 3px solid canvastext;
+  outline-offset: 3px;
+}
+
+.mode-card--solo {
+  --mode-card-bg: #1c64c4;
+  --mode-card-edge: #124488;
+}
+
+.mode-card--table {
+  --mode-card-bg: #6741d9;
+  --mode-card-edge: #472aa0;
+}
+
+.mode-card--join {
+  --mode-card-edge: color-mix(in srgb, canvastext 25%, transparent);
+  grid-column: 1 / -1;
+  min-height: 56px;
+  padding: 0.6rem 1rem;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.2rem 0.6rem;
+  border: 2px solid var(--mode-card-edge);
+  background: canvas;
+  color: canvastext;
+  box-shadow: none;
+}
+
+.mode-card--join:hover,
+.mode-card--join:active {
+  transform: none;
+  box-shadow: none;
+  background: color-mix(in srgb, canvastext 6%, canvas);
+}
+
+.mode-card__icon {
+  font-size: 2.6rem;
+  line-height: 1;
+}
+
+.mode-card__label {
+  font-weight: 800;
+  font-size: 1.35rem;
+}
+
+.mode-card__subtitle {
+  font-size: 0.85rem;
+}
+
+.mode-card--join .mode-card__icon {
+  font-size: 1.2rem;
+}
+
+.mode-card--join .mode-card__label {
+  font-size: 1rem;
+}
+
+@media (max-width: 560px) {
+  .mode-picker {
+    margin: 0 auto 1rem;
+  }
+
+  .landing-stage {
+    padding: 1rem 0.75rem 1.25rem;
+  }
+}

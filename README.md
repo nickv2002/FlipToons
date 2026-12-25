@@ -36,7 +36,7 @@ See [`CLAUDE.md`](./CLAUDE.md) for the full architecture writeup, engine invaria
 
 The turn-arrival sound (`apps/web/public/audio/card-shuffle.ogg`) is cropped from [Kenney's Casino Audio pack](https://kenney.nl/assets/casino-audio), CC0.
 
-The dragonfly, ostrich, capybara, clownfish, vulture, mole, salamander, axolotl, and starfish icons (`apps/web/src/assets/icons/`, used where no adequate emoji exists) are from [game-icons.net](https://game-icons.net), CC BY 3.0, by Lorc, Delapouite, and Caro Asercion. The platypus icon was drawn for this project.
+The dragonfly, ostrich, capybara, clownfish, vulture, mole, salamander, axolotl, starfish, panther, and coyote icons (`apps/web/src/assets/icons/`, used where no adequate emoji exists) are from [game-icons.net](https://game-icons.net), CC BY 3.0, by Lorc, Delapouite, and Caro Asercion. The platypus, groundhog, opossum, mongoose, firefly, swordfish, and goldfish icons were drawn for this project.
 
 ## License
 

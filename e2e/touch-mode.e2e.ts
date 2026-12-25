@@ -1,21 +1,13 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { seedSettings } from './helpers'
 
 // Touch mode defaults ON (settings.ts) — this spec seeds it explicitly rather
 // than relying on the default, so it stays correct if the default ever
 // changes. Every other spec seeds it OFF via helpers.ts's disableTouchMode,
 // to keep their direct hire/dismiss clicks working unchanged.
-const SETTINGS_STORAGE_KEY = 'fliptoons.settings.v1'
-
-async function enableTouchMode(page: Page): Promise<void> {
-  await page.addInitScript(
-    ([key, value]) => localStorage.setItem(key, value),
-    [SETTINGS_STORAGE_KEY, JSON.stringify({ touchMode: true, lastName: '' })] as [string, string],
-  )
-}
-
 async function startSolo(page: Page): Promise<void> {
-  await enableTouchMode(page)
+  await seedSettings(page, { touchMode: true })
   await page.goto('/')
   await page.getByTestId('mode-solo').click()
   await page.getByTestId('season-1').click()
@@ -39,7 +31,9 @@ function firstDismissable(page: Page) {
 test.describe('touch mode', () => {
   test('single tap opens the zoom sheet with card text and a contextual action', async ({ page }) => {
     await startSolo(page)
+    await page.getByTestId('open-settings').click()
     await expect(page.getByTestId('touch-mode-toggle').locator('input')).not.toBeChecked()
+    await page.getByTestId('open-settings').click()
 
     const card = firstDismissable(page)
     await expect(card).toBeVisible()
@@ -72,10 +66,12 @@ test.describe('touch mode', () => {
     await expect(page.getByRole('button', { name: /^Dismissed / })).not.toHaveText(dismissedBefore)
   })
 
-  test('turning Single-Tap Mode on from the header restores direct clicks', async ({ page }) => {
+  test('turning Single-Tap Mode on from the settings restores direct clicks', async ({ page }) => {
     await startSolo(page)
 
+    await page.getByTestId('open-settings').click()
     await page.getByTestId('touch-mode-toggle').locator('input').check()
+    await page.keyboard.press('Escape')
 
     const card = firstDismissable(page)
     await expect(card).toBeVisible()
@@ -87,6 +83,7 @@ test.describe('touch mode', () => {
   test('the mode explanation is tap-to-toggle, not hover-only', async ({ page }) => {
     await startSolo(page)
 
+    await page.getByTestId('open-settings').click()
     const hint = page.getByTestId('touch-mode-hint')
     await expect(hint).toHaveCount(0)
 

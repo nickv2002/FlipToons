@@ -213,6 +213,7 @@ export function RoundView({
         </button>
         <div className="round-view__phase round-view__phase--market">
           <BoardPane
+            playerId={state.playerId}
             title="Final grid"
             grid={state.finalGrid ?? state.grid}
             cards={cards}
@@ -314,6 +315,7 @@ export function RoundView({
               while this player's controls are disabled. Only the Grid itself
               (inside BoardPane) is gated by controlsDisabled. */}
           <BoardPane
+            playerId={state.playerId}
             title="Your grid"
             grid={state.grid}
             cards={cards}
@@ -382,7 +384,7 @@ function MarketHeading({ state, interactive }: { state: GameState; interactive: 
             <CounterChip label="Actions remaining" value={state.actionsRemaining} tone="accent" />
           </>
         )}
-        <CounterChip label="Toon deck" value={state.toonDeck.length} title="Cards left in the toon deck the market refills from" />
+        <CounterChip label="Toon deck" animKey="toon-deck" value={state.toonDeck.length} title="Cards left in the toon deck the market refills from" />
       </div>
     </div>
   )

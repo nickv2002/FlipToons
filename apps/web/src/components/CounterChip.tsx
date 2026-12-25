@@ -17,9 +17,11 @@ export type CounterChipProps = {
   // Draws the value in the accent/positive/warning hue. Default is neutral.
   tone?: 'neutral' | 'accent' | 'positive' | 'warning'
   testId?: string
+  // Names the chip for animation/stage.ts, which sends cards to it.
+  animKey?: 'deck' | 'dismissed' | 'toon-deck'
 }
 
-export function CounterChip({ label, value, onClick, title, tone = 'neutral', testId }: CounterChipProps) {
+export function CounterChip({ label, value, onClick, title, tone = 'neutral', testId, animKey }: CounterChipProps) {
   const className = `counter-chip counter-chip--${tone}${onClick ? ' counter-chip--button' : ''}`
   const inner = (
     <>
@@ -29,13 +31,13 @@ export function CounterChip({ label, value, onClick, title, tone = 'neutral', te
   )
   if (!onClick) {
     return (
-      <span className={className} title={title} data-testid={testId}>
+      <span className={className} title={title} data-testid={testId} data-anim-chip={animKey}>
         {inner}
       </span>
     )
   }
   return (
-    <button type="button" className={className} title={title} data-testid={testId} onClick={onClick}>
+    <button type="button" className={className} title={title} data-testid={testId} data-anim-chip={animKey} onClick={onClick}>
       {inner}
     </button>
   )

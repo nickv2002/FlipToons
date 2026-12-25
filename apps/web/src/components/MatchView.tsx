@@ -35,6 +35,9 @@ export type MatchViewProps = {
   // extra in that case, which is what keeps plain multiplayer unaffected.
   botSeatIds?: Set<string>
   thinkingSeatId?: string | null
+  // `match` is behind the real table while a move is being shown, so nothing
+  // on it may be acted on yet.
+  catchingUp?: boolean
 }
 
 // Translates the solo RoundView's Action vocabulary into MatchActions.
@@ -73,7 +76,7 @@ function toMatchAction(action: Action): MatchAction | null {
   }
 }
 
-export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch, touchMode, botSeatIds = new Set(), thinkingSeatId = null }: MatchViewProps) {
+export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch, touchMode, botSeatIds = new Set(), thinkingSeatId = null, catchingUp = false }: MatchViewProps) {
   const myIndex = match.players.findIndex((p) => p.playerId === myPlayerId)
   const me = match.players[myIndex]
   const isHost = lobby.seats.find((s) => s.playerId === myPlayerId)?.isHost ?? false
@@ -250,7 +253,7 @@ export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch,
             // disabled the Leave button and the deck/dismissed overlays —
             // leaving a table whose active player had dropped with no way out
             // but closing the tab.
-            controlsDisabled={!isMyTurn || me.pendingDeckPlacement !== null || me.pendingOnHireChoice !== null}
+            controlsDisabled={catchingUp || !isMyTurn || me.pendingDeckPlacement !== null || me.pendingOnHireChoice !== null}
             isOwn
             isActive={isMyTurn}
             touchMode={touchMode}
@@ -260,6 +263,7 @@ export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch,
           />
         ) : (
           <BoardPane
+            playerId={myPlayerId}
             title="Your grid"
             grid={me.grid}
             cards={cards}
@@ -470,6 +474,7 @@ function OpponentBoards({
         {others.map((p) => (
           <div key={p.playerId} className="opponents__board" data-testid={`opponent-${p.playerId}`}>
             <BoardPane
+              playerId={p.playerId}
               title={
                 <>
                   {nameOf(p.playerId)}

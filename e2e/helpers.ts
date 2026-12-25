@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
+import type { AnimationSpeed } from '../apps/web/src/animation/plan'
 
 // Shared machinery for the browser specs. Lives in a non-`.e2e.ts` file on
 // purpose: playwright.config.ts matches `**/*.e2e.ts`, so this is imported
@@ -21,11 +22,21 @@ const SETTINGS_STORAGE_KEY = 'fliptoons.settings.v1'
 // opening the zoom sheet instead (see CardZoomSheet.tsx). Call BEFORE
 // page.goto so the setting is in localStorage before the app boots and reads
 // it; touch-mode.e2e.ts seeds `{ touchMode: true }` instead, deliberately.
-export async function disableTouchMode(page: Page): Promise<void> {
+//
+// Card animations are off too, so a click's result is on the page at once;
+// animations.e2e.ts asks for the other speeds. Only seeds an empty store, so
+// a setting changed during a test survives a reload.
+export async function seedSettings(page: Page, settings: { touchMode?: boolean; animationSpeed?: AnimationSpeed } = {}): Promise<void> {
   await page.addInitScript(
-    ([key, value]) => localStorage.setItem(key, value),
-    [SETTINGS_STORAGE_KEY, JSON.stringify({ touchMode: false, lastName: '' })] as [string, string],
+    ([key, value]) => {
+      if (localStorage.getItem(key) === null) localStorage.setItem(key, value)
+    },
+    [SETTINGS_STORAGE_KEY, JSON.stringify({ touchMode: false, animationSpeed: 'off', lastName: '', ...settings })] as [string, string],
   )
+}
+
+export async function disableTouchMode(page: Page): Promise<void> {
+  await seedSettings(page)
 }
 
 // The endgame threshold the standard suite uses. Deliberately far below the
@@ -34,7 +45,7 @@ export async function disableTouchMode(page: Page): Promise<void> {
 // precisely for this.
 export const SHORT_FAME_THRESHOLD = '6'
 
-export async function openPlayer(browser: Browser, name: string): Promise<Player> {
+export async function openPlayer(browser: Browser, name: string, animationSpeed: AnimationSpeed = 'off'): Promise<Player> {
   // A fresh context per player: separate localStorage, so the two seats can't
   // accidentally share a stored reconnect token.
   //
@@ -43,7 +54,7 @@ export async function openPlayer(browser: Browser, name: string): Promise<Player
   // so hostRoom/joinRoom fill it.
   const context = await browser.newContext()
   const page = await context.newPage()
-  await disableTouchMode(page)
+  await seedSettings(page, { animationSpeed })
   await page.goto('/')
   return { page, name }
 }

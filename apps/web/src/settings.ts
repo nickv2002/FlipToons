@@ -1,6 +1,8 @@
+import type { AnimationSpeed } from './animation/plan'
+
 const SETTINGS_KEY = 'fliptoons.settings.v1'
 
-export type Settings = { touchMode: boolean; lastName: string }
+export type Settings = { touchMode: boolean; lastName: string; animationSpeed?: AnimationSpeed }
 
 const DEFAULT_SETTINGS: Settings = { touchMode: true, lastName: '' }
 
@@ -23,4 +25,10 @@ export function saveSettings(partial: Partial<Settings>): void {
     // Private browsing, or storage disabled. Not being able to remember
     // settings is a degraded experience, not a broken one.
   }
+}
+
+// Slow until the player picks, so a newcomer can follow the table.
+export function animationSpeedOf({ animationSpeed }: Settings): AnimationSpeed {
+  if (animationSpeed === 'slow' || animationSpeed === 'fast' || animationSpeed === 'off') return animationSpeed
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'slow'
 }

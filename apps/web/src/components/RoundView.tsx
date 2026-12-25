@@ -16,7 +16,7 @@ import { FamePill } from './FamePill'
 import { Market } from './Market'
 import { ChoicePrompt } from './ChoicePrompt'
 import { EffectChoicePrompt, type EffectChoiceSelection } from './EffectChoicePrompt'
-import { CardListOverlay } from './CardListOverlay'
+import { CardListOverlay, sortedForDisplay } from './CardListOverlay'
 import { CardZoomSheet, type ZoomRequest } from './CardZoomSheet'
 
 const cards = cardsById()
@@ -193,7 +193,7 @@ export function RoundView({
         <CardListOverlay title="Dismissed cards" cardIds={state.dismissed} cards={cards} onClose={() => setListOverlay(null)} />
       )}
       {listOverlay === 'deck' && (
-        <CardListOverlay title="Remaining deck" cardIds={state.deck} cards={cards} onClose={() => setListOverlay(null)} />
+        <CardListOverlay title="Remaining deck" cardIds={sortedForDisplay(state.deck, cards)} cards={cards} onClose={() => setListOverlay(null)} />
       )}
     </>
   )

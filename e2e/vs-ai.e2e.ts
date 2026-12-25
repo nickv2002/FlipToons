@@ -34,14 +34,24 @@ test.describe('bots', () => {
     // win (MatchView.tsx's finalWinners) — either way the screen names
     // someone, unlike a stall.
     await expect(human.page.locator('.match__end')).not.toBeEmpty()
+
+    // Both decks can still be looked through once the game is over.
+    for (const board of ['my-board', 'opponent-p1']) {
+      await human.page.getByTestId(board).getByRole('button', { name: /^Deck/ }).click()
+      await expect(human.page.getByRole('heading', { name: /remaining deck/ })).toBeVisible()
+      await human.page.getByRole('button', { name: 'Close' }).click()
+    }
     expect(tally.errors.filter((e) => e.toLowerCase().includes('server error'))).toEqual([])
 
     await human.page.context().close()
   })
 
-  test("a bot whose network can't be downloaded says so, and plays on after a refresh", async ({ browser }) => {
+  for (const [what, url] of [
+    ['network', '**/*.bin*'],
+    ['code', '**/matchAiWorker*'],
+  ]) test(`a bot whose ${what} can't be downloaded says so, and plays on after a refresh`, async ({ browser }) => {
     const human = await openPlayer(browser, 'Ana')
-    await human.page.context().route('**/*.bin*', (route) => route.abort())
+    await human.page.context().route(url, (route) => route.abort())
 
     await hostRoom(human, { seed: '11' })
     await human.page.getByTestId('add-bot').click()
@@ -55,7 +65,7 @@ test.describe('bots', () => {
     if (!(await error.isVisible())) await endTurn.click()
     await expect(error).toContainText('Refresh the page to try again')
 
-    await human.page.context().unroute('**/*.bin*')
+    await human.page.context().unroute(url)
     await human.page.reload()
     await expect(human.page.getByTestId('opponent-boards')).toBeVisible()
     await expect(error).toBeHidden()

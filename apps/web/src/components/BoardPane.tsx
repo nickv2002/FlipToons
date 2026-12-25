@@ -33,11 +33,8 @@ export type BoardPaneProps = {
   // isn't the active seat's.
   dismissedCount?: number
   onShowDismissed?: () => void
-  // Makes the deck chip open a list of this deck's remaining cards. Your own
-  // board only: an opponent's undrawn deck is not viewable, so theirs stays an
-  // inert chip and must not look pressable. This is where the old
-  // "Remaining deck (N)" button from the round header moved to — the count and
-  // the control that opens what it counts are now one object.
+  // Makes the deck chip open a list of this deck's remaining cards. Every
+  // board, in every phase: decks are as public as dismissed piles (§3.3a).
   onShowDeck?: () => void
   // The Big Button mini-expansion's per-player component. Undefined means the
   // expansion is not in play and NOTHING renders — same load-bearing default

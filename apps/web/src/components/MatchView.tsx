@@ -7,7 +7,7 @@ import type { MatchAction } from '../../../../packages/engine/matchActions'
 import type { Action } from '../../../../packages/engine/actions'
 import type { LobbyState } from '../../../worker/protocol'
 import { BoardPane } from './BoardPane'
-import { CardListOverlay } from './CardListOverlay'
+import { CardListOverlay, sortedForDisplay } from './CardListOverlay'
 import { ConfettiBurst } from './ConfettiBurst'
 import { BigButtonPrompt } from './BigButtonPrompt'
 import type { BigButtonSeat } from './BigButtonPrompt'
@@ -101,11 +101,11 @@ export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch,
     animatedRoundRef.current = match.shared.round
   }, [match.shared.round])
 
-  // One overlay, keyed by whichever player's dismissed pile was opened —
-  // covers your own board's non-market fallback and every opponent board, so
-  // "whose pile is this" isn't duplicated per caller.
-  const [dismissedOverlayFor, setDismissedOverlayFor] = useState<string | null>(null)
-  const dismissedOverlayPlayer = match.players.find((p) => p.playerId === dismissedOverlayFor)
+  // One overlay, keyed by whichever player's deck or dismissed pile was
+  // opened — covers your own board's non-market fallback and every opponent
+  // board, so "whose pile is this" isn't duplicated per caller.
+  const [openPile, setOpenPile] = useState<{ playerId: string; pile: 'deck' | 'dismissed' } | null>(null)
+  const pileOwner = match.players.find((p) => p.playerId === openPile?.playerId)
 
   return (
     <div className="match" data-phase={phase} data-testid="match">
@@ -273,7 +273,8 @@ export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch,
             isActive={false}
             roundFame={roundFameLookup(fames.find((f) => f.playerId === myPlayerId)!.fame.grid, me.grid)}
             dismissedCount={me.dismissed.length}
-            onShowDismissed={() => setDismissedOverlayFor(myPlayerId)}
+            onShowDismissed={() => setOpenPile({ playerId: myPlayerId, pile: 'dismissed' })}
+            onShowDeck={() => setOpenPile({ playerId: myPlayerId, pile: 'deck' })}
             bigButtonFaceUp={match.shared.resetEffect === null ? undefined : me.bigButtonFaceUp}
           />
         )}
@@ -287,22 +288,18 @@ export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch,
         phase={phase}
         animateDeal={isFreshDeal}
         fames={fames}
-        onShowDismissed={setDismissedOverlayFor}
+        onShowPile={setOpenPile}
         showBigButton={match.shared.resetEffect !== null}
         botSeatIds={botSeatIds}
         thinkingSeatId={thinkingSeatId}
       />
 
-      {dismissedOverlayPlayer && (
+      {openPile && pileOwner && (
         <CardListOverlay
-          title={
-            dismissedOverlayPlayer.playerId === myPlayerId
-              ? 'Your dismissed cards'
-              : `${nameOf(dismissedOverlayPlayer.playerId)}'s dismissed cards`
-          }
-          cardIds={dismissedOverlayPlayer.dismissed}
+          title={`${pileOwner.playerId === myPlayerId ? 'Your' : `${nameOf(pileOwner.playerId)}'s`} ${openPile.pile === 'deck' ? 'remaining deck' : 'dismissed cards'}`}
+          cardIds={openPile.pile === 'deck' ? sortedForDisplay(pileOwner.deck, cards) : pileOwner.dismissed}
           cards={cards}
-          onClose={() => setDismissedOverlayFor(null)}
+          onClose={() => setOpenPile(null)}
         />
       )}
     </div>
@@ -444,7 +441,7 @@ function OpponentBoards({
   phase,
   animateDeal,
   fames,
-  onShowDismissed,
+  onShowPile,
   showBigButton,
   botSeatIds,
   thinkingSeatId,
@@ -456,7 +453,7 @@ function OpponentBoards({
   phase: string
   animateDeal: boolean
   fames: ReturnType<typeof matchRoundFame>
-  onShowDismissed: (playerId: string) => void
+  onShowPile: (open: { playerId: string; pile: 'deck' | 'dismissed' }) => void
   // Whether the Big Button mini-expansion is in play. Every seat's button
   // state is public and load-bearing (Platypus flips them all; the gridReset
   // walk is asking who still holds one), so opponents get the chip too.
@@ -496,7 +493,8 @@ function OpponentBoards({
               isActive={phase === 'market' && p.playerId === activeId}
               roundFame={roundFameLookup(fames.find((f) => f.playerId === p.playerId)!.fame.grid, p.grid)}
               dismissedCount={p.dismissed.length}
-              onShowDismissed={() => onShowDismissed(p.playerId)}
+              onShowDismissed={() => onShowPile({ playerId: p.playerId, pile: 'dismissed' })}
+              onShowDeck={() => onShowPile({ playerId: p.playerId, pile: 'deck' })}
               bigButtonFaceUp={showBigButton ? p.bigButtonFaceUp : undefined}
             />
           </div>

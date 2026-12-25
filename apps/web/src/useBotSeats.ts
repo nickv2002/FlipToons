@@ -62,6 +62,11 @@ const MAX_DECISION_RECORDS = 500
 // one unreadable blur. Hold each move back so a person can follow the table.
 const MIN_THINK_MS = 700
 
+// A failed decision (a dropped download, the worker script itself not loading)
+// is tried again on a fresh worker before the table is told the bot is stuck.
+const MAX_ATTEMPTS = 3
+const RETRY_DELAY_MS = 1000
+
 export function useBotSeats(match: MatchClient, bots: BotSeat[]): UseBotSeatsResult {
   const [thinkingSeatId, setThinkingSeatId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -69,6 +74,8 @@ export function useBotSeats(match: MatchClient, bots: BotSeat[]): UseBotSeatsRes
   const workerRef = useRef<Worker | null>(null)
   const inFlightRef = useRef(false)
   const requestIdRef = useRef(0)
+  const failuresRef = useRef(0)
+  const [attempt, setAttempt] = useState(0)
 
   const botsKey = bots.map((b) => `${b.playerId}:${b.difficulty}`).join(',')
 
@@ -110,24 +117,45 @@ export function useBotSeats(match: MatchClient, bots: BotSeat[]): UseBotSeatsRes
     }
     const worker = workerRef.current
 
+    const fail = (message: string) => {
+      worker.removeEventListener('message', onMessage)
+      worker.removeEventListener('error', onWorkerError)
+      worker.terminate()
+      if (workerRef.current === worker) workerRef.current = null
+      if (++failuresRef.current < MAX_ATTEMPTS) {
+        moveTimer = setTimeout(() => {
+          inFlightRef.current = false
+          setAttempt((n) => n + 1)
+        }, RETRY_DELAY_MS)
+        return
+      }
+      failuresRef.current = 0
+      inFlightRef.current = false
+      setThinkingSeatId(null)
+      setError(message)
+    }
+    // Fires when the script can't load or throws outside a decision. Neither
+    // sends a message back, so without this the seat waits forever.
+    const onWorkerError = (event: ErrorEvent) => fail(event.message || "its code couldn't be loaded")
+
     const startedAt = Date.now()
     const onMessage = (event: MessageEvent<MatchAiWorkerResponse>) => {
       if (event.data.requestId !== requestId) return // answers a position that has since changed
       worker.removeEventListener('message', onMessage)
+      worker.removeEventListener('error', onWorkerError)
       moveTimer = setTimeout(() => finish(event.data), Math.max(0, MIN_THINK_MS - (Date.now() - startedAt)))
     }
     const finish = (data: MatchAiWorkerResponse) => {
-      inFlightRef.current = false
-      setThinkingSeatId(null)
       if ('error' in data) {
-        // Simplest acceptable fallback (see the plan this hook was built
-        // from): surface it and stop. A stalled bot seat still has a live
-        // socket, so the server's own disconnect-based turn timeout does NOT
-        // apply here — this is a known gap, not an oversight, and inventing
-        // a second recovery path client-side would be speculative.
-        setError(data.error)
+        // Once the retries run out: surface it and stop. A stalled bot seat
+        // still has a live socket, so the server's disconnect-based turn
+        // timeout does NOT apply here.
+        fail(data.error)
         return
       }
+      failuresRef.current = 0
+      inFlightRef.current = false
+      setThinkingSeatId(null)
       const { action, candidates, market } = data
       setDecisions((prev) => {
         const next = [
@@ -146,6 +174,7 @@ export function useBotSeats(match: MatchClient, bots: BotSeat[]): UseBotSeatsRes
       match.act(action, pending.playerId)
     }
     worker.addEventListener('message', onMessage)
+    worker.addEventListener('error', onWorkerError)
     const request: MatchAiWorkerRequest = { match: requestMatch, botSeatId: pending.playerId, difficulty: pending.difficulty, requestId }
     worker.postMessage(request)
 
@@ -155,11 +184,12 @@ export function useBotSeats(match: MatchClient, bots: BotSeat[]): UseBotSeatsRes
     // leaving it held would stall the bot for good.
     return () => {
       worker.removeEventListener('message', onMessage)
+      worker.removeEventListener('error', onWorkerError)
       clearTimeout(moveTimer)
       if (requestIdRef.current === requestId) inFlightRef.current = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [botsKey, match.match])
+  }, [botsKey, match.match, attempt])
 
   return { thinkingSeatId, error, decisions }
 }

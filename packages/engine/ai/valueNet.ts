@@ -265,7 +265,7 @@ export function loadWeights(season: Season, seats: number, bigButton = false): P
   const key = `${season}-${seats}${bigButton ? '-button' : ''}`
   let weights = loaded.get(key)
   if (!weights) {
-    weights = fetch(WEIGHT_URLS[key]!)
+    weights = fetch(WEIGHT_URLS[key]!, { signal: AbortSignal.timeout(15_000) })
       .then((res) => {
         if (!res.ok) throw new Error(`ai/valueNet.ts: couldn't load bot weights (${res.status})`)
         return res.arrayBuffer()

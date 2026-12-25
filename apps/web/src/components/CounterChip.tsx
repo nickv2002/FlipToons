@@ -7,9 +7,8 @@ import type { ReactNode } from 'react'
 // it, and the dismissed pile had the reverse arrangement.
 //
 // A chip with `onClick` renders as a <button>; without one it renders as a
-// <span>. That distinction is load-bearing, not cosmetic: your own deck opens
-// a list overlay, an opponent's does not (their undrawn deck isn't viewable),
-// so an opponent's deck chip must not look pressable.
+// <span>, so a count that opens nothing (the toon deck, the Big Button state)
+// doesn't look pressable.
 export type CounterChipProps = {
   label: string
   value: ReactNode

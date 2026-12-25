@@ -1,8 +1,8 @@
 # The match bot: a value network
 
-`valueNet.ts` plays every multiplayer match except Big Button ones. It is a small neural network that estimates a seat's chance of winning from a position. To choose a move, the bot applies each legal action once and picks the result it rates highest. This is the approach used by the digital Race for the Galaxy, and by TD-Gammon before it.
+`valueNet.ts` plays every multiplayer match. It is a small neural network that estimates a seat's chance of winning from a position. To choose a move, the bot applies each legal action once and picks the result it rates highest. This is the approach used by the digital Race for the Galaxy, and by TD-Gammon before it.
 
-There is one network per season choice (1, 2, both) and player count (2, 3, 4), in `weights/`. A match downloads only the one it needs (32-57 KB).
+There is one network per season choice (1, 2, both) and player count (2, 3, 4), in `weights/`, and another nine (`-button`) for Big Button matches, each covering both reset effects. A match downloads only the one it needs (32-60 KB).
 
 ## It doesn't use hidden information
 
@@ -20,7 +20,15 @@ The network starts from random weights and plays itself, with some random moves 
 
 The exception is `s2-p3.bin`: a second run with a different seed (`makeRng(11)` in `train-value-net.ts`) and 250,000 games. The first file only drew level with the Monte Carlo bot. Two other changes were tried there and did not help: lambda 0.95 and 96 hidden units.
 
-**Retrain all nine when** a card is added, removed or renamed, a card's effect or a rule changes, or `featuresOf` changes. A changed card list or input count makes `decodeWeights` throw (and `valueNet.test.ts` fail). A changed effect or rule does NOT: the bot just quietly plays by the old rules.
+The Big Button networks start from the finished ordinary ones, with a few extra inputs (whose button is unspent, who has answered in the Final Flip), so train the ordinary one first:
+
+```
+bun run packages/engine/ai/train-value-net.ts <1|2|both> <2|3|4> 150000 4 button
+```
+
+That took 10-25 minutes per file with three training at once. What a button press does is mostly luck, so those moves are averaged over 100 re-deals instead of 1-8 (`chanceSamples`). On a single re-deal the bot would press it whenever that one deal happened to look good.
+
+**Retrain all eighteen when** a card is added, removed or renamed, a card's effect or a rule changes, or `featuresOf` changes. A changed card list or input count makes `decodeWeights` throw (and `valueNet.test.ts` fail). A changed effect or rule does NOT: the bot just quietly plays by the old rules.
 
 ## Measuring
 
@@ -34,9 +42,22 @@ Win rate of `net-extreme` against a table of `mc-extreme` (95% margin, number of
 | ----- | ---- | ---------------- | ---------------- | ---------------- |
 | 2     | 50%  | 65.6% ±16.5 (32) | 78.1% ±14.3 (32) | 71.9% ±15.6 (32) |
 | 3     | 33%  | 83.3% ±17.2 (18) | 65.5% ±10.2 (84) | 72.2% ±20.7 (18) |
-| 4     | 25%  | 50.0% ±24.5 (16) | 51.8% ±13.1 (56) | 43.8% ±24.3 (16) |
+| 4     | 25%  | 45.0% ±15.4 (40) | 55.7% ±10.4 (88) | 42.2% ±12.1 (64) |
 
 The network takes about 4 ms per decision on one core; `mc-extreme` takes 12-24 seconds. Against `fair-extreme`, the same search without the peeking, it won 63.0% ±18.2 at 3 seats in season 2 (27 games).
+
+Big Button matches, with the `-button` networks (add `grid` or `market` as the last argument, after workers and first seed):
+
+| Reset | Seats | Even | Season 1 | Season 2 | Both | All |
+| --- | --- | --- | --- | --- | --- | --- |
+| Grid | 2 | 50% | 66.1% ±12.4 (56) | 63.6% ±14.2 (44) | 71.4% ±16.7 (28) | 66.4% ±8.2 (128) |
+| Grid | 3 | 33% | 63.3% ±17.2 (30) | 63.3% ±17.2 (30) | 56.1% ±12.0 (66) | 59.5% ±8.6 (126) |
+| Grid | 4 | 25% | 50.0% ±28.3 (12) | 66.7% ±26.7 (12) | 38.5% ±13.2 (52) | 44.7% ±11.2 (76) |
+| Market | 2 | 50% | 83.3% ±21.1 (12) | 83.3% ±21.1 (12) | 66.7% ±26.7 (12) | 77.8% ±13.6 (36) |
+| Market | 3 | 33% | 100% (12) | 66.7% ±26.7 (12) | 75.0% ±24.5 (12) | 80.6% ±12.9 (36) |
+| Market | 4 | 25% | 66.7% ±26.7 (12) | 50.0% ±28.3 (12) | 75.0% ±24.5 (12) | 63.9% ±15.7 (36) |
+
+The 12-game cells say little alone; go by the last column. The peeking helps `mc-extreme` most with the grid reset, where it sees the exact cards it would flip. Against `fair-extreme` there, at 2 seats in season 2, the network won 85.0% ±15.6 (20 games).
 
 ## Difficulty
 

@@ -1,8 +1,8 @@
 // Browser Web Worker running the bots off the main thread, so a bot's turn
-// doesn't freeze the UI. Nearly every match is played by the value network
-// (packages/engine/ai/valueNet.ts), which answers in milliseconds; only Big
-// Button matches, which it isn't trained for, still use the Monte Carlo
-// search described below. Vite ships this natively via
+// doesn't freeze the UI. Matches are played by the value network
+// (packages/engine/ai/valueNet.ts), which answers in milliseconds. The Monte
+// Carlo search described below only steps in if the network's weights can't be
+// downloaded. Vite ships this natively via
 // `new Worker(new URL('./matchAiWorker.ts', import.meta.url), { type:
 // 'module' })` — no bundler config needed (Vite 6). Same idea as
 // packages/engine/ai/bench-match-worker.ts (a Bun worker for the offline

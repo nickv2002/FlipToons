@@ -11,8 +11,8 @@
 // are reshuffled before a candidate is applied (hideUnseen), so a decision
 // can't depend on what a refill or the next flip is really going to be.
 //
-// Scope: 2-4 seats, any season choice, Big Button OFF. Big Button matches
-// still go to the Monte Carlo search (supportsValueNet).
+// Scope: 2-4 seats, any season choice, with or without the Big Button. Big
+// Button matches have their own weights: the same inputs plus a few more.
 import { applyMatchAction } from '../matchActions'
 import type { MatchAction } from '../matchActions'
 import { shuffle } from '../rng'
@@ -36,9 +36,15 @@ const SEAT_SCALARS = 7
 const TABLE_SCALARS = 7
 const CARD_SCALE = 0.5 // keeps a typical copy count in the same rough range as the scalars
 
-export const inputCount = (seats: number) => CARDS * (2 * seats + 1) + SEAT_SCALARS * seats + TABLE_SCALARS
+// Big Button inputs go AFTER all the others, so a Big Button network can start
+// training from the finished ordinary one (train-value-net.ts).
+const BUTTON_SEAT_SCALARS = 4
+const BUTTON_TABLE_SCALARS = 4
+
+export const inputCount = (seats: number, bigButton = false) =>
+  CARDS * (2 * seats + 1) + SEAT_SCALARS * seats + TABLE_SCALARS + (bigButton ? BUTTON_SEAT_SCALARS * seats + BUTTON_TABLE_SCALARS : 0)
 // input->hidden, hidden biases, hidden->output, output bias
-export const weightCount = (seats: number) => inputCount(seats) * HIDDEN + HIDDEN + HIDDEN + 1
+export const weightCount = (seats: number, bigButton = false) => inputCount(seats, bigButton) * HIDDEN + HIDDEN + HIDDEN + 1
 
 // Sparse input vector: only a few dozen of the several hundred inputs are ever nonzero.
 export type Features = { index: number[]; value: number[] }
@@ -88,6 +94,26 @@ export function featuresOf(match: Match, seatIndex: number): Features {
   add(base + 5, match.activePlayerIndex === seatIndex ? 1 : 0)
   add(base + 6, shared.fameToTriggerEndgame / 30)
 
+  if (shared.resetEffect !== null) {
+    // Both reset effects share a network, but an unspent button is worth
+    // something different under each, so each has its own inputs for it.
+    const grid = shared.resetEffect === 'grid'
+    const buttons = inputCount(seats)
+    for (let offset = 0; offset < seats; offset++) {
+      const player = match.players[(seatIndex + offset) % seats]!
+      const at = buttons + BUTTON_SEAT_SCALARS * offset
+      add(at + (grid ? 0 : 1), player.bigButtonFaceUp ? 1 : 0)
+      add(at + 2, shared.gridReset?.asked.includes(player.playerId) ? 1 : 0)
+      add(at + 3, shared.gridReset?.optedIn.includes(player.playerId) ? 1 : 0)
+    }
+    const table = buttons + BUTTON_SEAT_SCALARS * seats
+    const own = match.players[seatIndex]!
+    add(table + (grid ? 0 : 1), 1)
+    add(table + 2, shared.phase === 'gridReset' ? 1 : 0)
+    // RESET: GRID is only allowed before the turn's first action.
+    add(table + 3, grid && own.bigButtonFaceUp && shared.phase === 'market' && !own.actedThisMarketPhase ? 1 : 0)
+  }
+
   return { index: [...values.keys()], value: [...values.values()] }
 }
 
@@ -124,7 +150,19 @@ export function hideUnseen(match: Match, rng: Rng): Match {
 export type NetOptions = {
   rng: Rng
   samples?: number // re-deals averaged per candidate, smoothing over which card a refill happens to reveal
+  chanceSamples?: number // the same, for Big Button moves, whose whole result is a fresh deal
   noise?: number // stddev added to each score's log-odds — how the easier difficulties are made
+}
+
+// Judged on a single deal, a reset would get picked whenever that one deal
+// happened to be lucky, so these are averaged over many more.
+const isMostlyLuck = (action: MatchAction) => action.kind === 'useBigButton' || action.kind === 'bigButtonDecision'
+
+// The last Final Flip decision settles the match, so there's nothing to estimate.
+export function valueFor(weights: Float32Array, match: Match, seatIndex: number): number {
+  if (match.shared.phase !== 'ended') return predict(weights, featuresOf(match, seatIndex))
+  const { winnerId } = match.shared
+  return winnerId === null ? 1 / match.players.length : winnerId === match.players[seatIndex]!.playerId ? 1 : 0
 }
 
 const logit = (p: number) => Math.log(p / (1 - p))
@@ -132,27 +170,30 @@ const gaussian = (rng: Rng) => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 
 
 // Highest first; ties keep legalCandidates' order, same as core.ts. `match`
 // must already be at a real decision for this seat.
-export function scoreWithNet(weights: Float32Array, match: Match, seatId: PlayerId, { rng, samples = 1, noise = 0 }: NetOptions): ScoredAction<MatchAction>[] {
+export function scoreWithNet(weights: Float32Array, match: Match, seatId: PlayerId, { rng, samples = 1, chanceSamples = 100, noise = 0 }: NetOptions): ScoredAction<MatchAction>[] {
   const candidates = buildMatchAdapter(seatId).legalCandidates(match)
   if (candidates.length === 1) return [{ action: candidates[0]!, score: NaN }] // nothing to compare it against
   const seatIndex = match.players.findIndex((p) => p.playerId === seatId)
   const totals = candidates.map(() => 0)
-  for (let s = 0; s < samples; s++) {
+  const counts = candidates.map((action) => (isMostlyLuck(action) ? Math.max(samples, chanceSamples) : samples))
+  for (let s = 0; s < Math.max(...counts); s++) {
     const dealt = hideUnseen(match, rng) // one deal shared by every candidate, so luck cancels out of the comparison
     candidates.forEach((action, i) => {
-      totals[i]! += predict(weights, featuresOf(applyMatchAction(dealt, seatId, action).match, seatIndex))
+      if (s < counts[i]!) totals[i]! += valueFor(weights, applyMatchAction(dealt, seatId, action).match, seatIndex)
     })
   }
   return candidates
     .map((action, i) => {
-      const mean = totals[i]! / samples
-      return { action, score: noise === 0 ? mean : 1 / (1 + Math.exp(-(logit(mean) + noise * gaussian(rng)))) }
+      const mean = totals[i]! / counts[i]!
+      if (noise === 0) return { action, score: mean }
+      const bounded = Math.min(0.999, Math.max(0.001, mean)) // a settled match can average exactly 0 or 1
+      return { action, score: 1 / (1 + Math.exp(-(logit(bounded) + noise * gaussian(rng)))) }
     })
     .sort((a, b) => b.score - a.score)
 }
 
 export function supportsValueNet(match: Match): boolean {
-  return match.shared.resetEffect === null && match.players.length >= 2 && match.players.length <= 4
+  return match.players.length >= 2 && match.players.length <= 4
 }
 
 // A Match doesn't record which season it was set up with, but its cards say.
@@ -174,8 +215,8 @@ export function encodeWeights(weights: Float32Array): Uint8Array {
   return bytes
 }
 
-export function decodeWeights(buffer: ArrayBuffer, seats: number): Float32Array {
-  const expected = 4 + weightCount(seats) * 2
+export function decodeWeights(buffer: ArrayBuffer, seats: number, bigButton = false): Float32Array {
+  const expected = 4 + weightCount(seats, bigButton) * 2
   if (buffer.byteLength !== expected) {
     throw new Error(`ai/valueNet.ts: weights are ${buffer.byteLength} bytes, expected ${expected} — the card list or inputs changed, retrain (see VALUE-NET.md)`)
   }
@@ -195,12 +236,21 @@ const WEIGHT_URLS: Record<string, URL> = {
   'both-2': new URL('./weights/both-p2.bin', import.meta.url),
   'both-3': new URL('./weights/both-p3.bin', import.meta.url),
   'both-4': new URL('./weights/both-p4.bin', import.meta.url),
+  '1-2-button': new URL('./weights/s1-p2-button.bin', import.meta.url),
+  '1-3-button': new URL('./weights/s1-p3-button.bin', import.meta.url),
+  '1-4-button': new URL('./weights/s1-p4-button.bin', import.meta.url),
+  '2-2-button': new URL('./weights/s2-p2-button.bin', import.meta.url),
+  '2-3-button': new URL('./weights/s2-p3-button.bin', import.meta.url),
+  '2-4-button': new URL('./weights/s2-p4-button.bin', import.meta.url),
+  'both-2-button': new URL('./weights/both-p2-button.bin', import.meta.url),
+  'both-3-button': new URL('./weights/both-p3-button.bin', import.meta.url),
+  'both-4-button': new URL('./weights/both-p4-button.bin', import.meta.url),
 }
 
 const loaded = new Map<string, Promise<Float32Array>>()
 
-export function loadWeights(season: Season, seats: number): Promise<Float32Array> {
-  const key = `${season}-${seats}`
+export function loadWeights(season: Season, seats: number, bigButton = false): Promise<Float32Array> {
+  const key = `${season}-${seats}${bigButton ? '-button' : ''}`
   let weights = loaded.get(key)
   if (!weights) {
     weights = fetch(WEIGHT_URLS[key]!)
@@ -208,7 +258,7 @@ export function loadWeights(season: Season, seats: number): Promise<Float32Array
         if (!res.ok) throw new Error(`ai/valueNet.ts: couldn't load bot weights (${res.status})`)
         return res.arrayBuffer()
       })
-      .then((buffer) => decodeWeights(buffer, seats))
+      .then((buffer) => decodeWeights(buffer, seats, bigButton))
     // Don't cache a failure: a dropped connection should be retryable.
     weights.catch(() => loaded.delete(key))
     loaded.set(key, weights)

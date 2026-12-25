@@ -25,11 +25,13 @@ function atMarket(seed: number, seats = 2, season: Season = 1): { match: Match; 
 describe('shipped weights', () => {
   for (const season of SEASONS) {
     for (const seats of SEATS) {
-      test(`season ${season} at ${seats} seats load and fit the current card list`, async () => {
-        const weights = await loadWeights(season, seats)
-        expect(weights.length).toBe(weightCount(seats))
-        expect(weights.every(Number.isFinite)).toBe(true)
-      })
+      for (const bigButton of [false, true]) {
+        test(`season ${season} at ${seats} seats${bigButton ? ' with the Big Button' : ''} load and fit the current card list`, async () => {
+          const weights = await loadWeights(season, seats, bigButton)
+          expect(weights.length).toBe(weightCount(seats, bigButton))
+          expect(weights.every(Number.isFinite)).toBe(true)
+        })
+      }
     }
   }
 
@@ -109,9 +111,45 @@ describe('scoreMatchWithNet', () => {
   })
 })
 
-test('only covers what it was trained for: no Big Button', () => {
-  expect(supportsValueNet(buildNewMatch(1, 2, 1))).toBe(true)
-  expect(supportsValueNet(buildNewMatch(1, 2, 1, { bigButton: 'grid' }))).toBe(false)
+describe('Big Button', () => {
+  test('is supported under both reset effects', () => {
+    for (const bigButton of [null, 'grid', 'market'] as const) expect(supportsValueNet(buildNewMatch(1, 2, 1, { bigButton }))).toBe(true)
+  })
+
+  test('its inputs come after all the ordinary ones, and a spent button changes them', () => {
+    for (const bigButton of ['grid', 'market'] as const) {
+      const match = buildNewMatch(3, 3, 1, { bigButton })
+      const button = (m: Match) => featuresOf(m, 0).index.filter((i) => i >= inputCount(3))
+      expect(button(match).length).toBeGreaterThan(0)
+      expect(Math.max(...button(match))).toBeLessThan(inputCount(3, true))
+      const spent = { ...match, players: match.players.map((p, i) => (i === 1 ? { ...p, bigButtonFaceUp: false } : p)) }
+      expect(button(spent)).not.toEqual(button(match))
+    }
+  })
+
+  // Covers the Final Flip decision too, where the last answer ends the match
+  // and is scored from the result instead of an estimate.
+  test('plays full games to the end, pressing the button along the way', async () => {
+    for (const bigButton of ['grid', 'market'] as const) {
+      const weights = await loadWeights(1, 2, true)
+      const rng = makeRng(4)
+      const kinds = new Set<string>()
+      for (let seed = 1; seed <= 8; seed++) {
+        let match = buildNewMatch(seed, 2, 1, { bigButton })
+        for (let step = 0; match.shared.phase !== 'ended' && step < 3000; step++) {
+          const id = match.turnOrder.find((p) => buildMatchAdapter(p).legalCandidates(match).length > 0)
+          const scored = id ? scoreWithNet(weights, match, id, { rng, noise: 0.15 }) : []
+          expect(scored.length === 1 || scored.every((s) => Number.isFinite(s.score))).toBe(true)
+          const action = scored[0]?.action ?? ({ kind: 'advanceFlip' } as const)
+          kinds.add(action.kind)
+          match = applyMatchAction(match, id ?? 'p0', action).match
+        }
+        expect(match.shared.phase).toBe('ended')
+      }
+      expect(kinds.has('useBigButton')).toBe(true)
+      if (bigButton === 'grid') expect(kinds.has('bigButtonDecision')).toBe(true)
+    }
+  })
 })
 
 test('seasonOf reads the season back off the cards', () => {

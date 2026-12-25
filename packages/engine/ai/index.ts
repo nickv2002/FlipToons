@@ -1,8 +1,7 @@
 // Public surface of the AI. Two bots live here:
-//   - the value network (valueNet.ts) plays every match it was trained for:
-//     scoreMatchWithNet below, gated by supportsValueNet.
-//   - the Monte Carlo search (core.ts, over matchAdapter.ts) covers the rest:
-//     Big Button matches.
+//   - the value network (valueNet.ts) plays every match: scoreMatchWithNet below.
+//   - the Monte Carlo search (core.ts, over matchAdapter.ts) is the fallback if
+//     the network's weights can't be downloaded.
 // Solo has no bot: it's one player against the deck running out.
 import type { MatchAction } from '../matchActions'
 import { makeRng } from '../rng'
@@ -31,7 +30,7 @@ export const NET_DIFFICULTY: Record<MatchDifficulty, Omit<NetOptions, 'rng'>> = 
 
 // `at` must already be at a real decision for the bot (prepareMatchDecision).
 export async function scoreMatchWithNet(at: Match, botSeatId: PlayerId, difficulty: MatchDifficulty): Promise<ScoredAction<MatchAction>[]> {
-  const weights = await loadWeights(seasonOf(at), at.players.length)
+  const weights = await loadWeights(seasonOf(at), at.players.length, at.shared.resetEffect !== null)
   return scoreWithNet(weights, at, botSeatId, { rng: makeRng(Date.now() >>> 0), ...NET_DIFFICULTY[difficulty] })
 }
 

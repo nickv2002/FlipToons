@@ -6,13 +6,13 @@ import { applyMatchAction } from '../matchActions'
 import type { MatchAction } from '../matchActions'
 import { makeRng } from '../rng'
 import type { Rng } from '../rng'
-import type { Match, PlayerId } from '../state'
+import type { Match, PlayerId, ResetEffect } from '../state'
 import { chooseBestMatchAction, evaluateMatchActionAt, INTERACTIVE_SIMULATIONS, NET_DIFFICULTY } from './index'
 import type { MatchDifficulty } from './index'
 import { buildMatchAdapter } from './matchAdapter'
 import { hideUnseen, loadWeights, scoreWithNet } from './valueNet'
 
-export type ValueNetBenchTask = { seed: number; season: Season; seats: number; a: string; b: string; seatOfA: number }
+export type ValueNetBenchTask = { seed: number; season: Season; seats: number; a: string; b: string; seatOfA: number; bigButton: ResetEffect | null }
 export type ValueNetBenchResult = { score: number | null; msA: number; decisionsA: number; msB: number; decisionsB: number }
 
 const MAX_STEPS = 3000
@@ -38,10 +38,10 @@ function choose(spec: string, weights: Float32Array, match: Match, seat: PlayerI
   return scoreWithNet(weights, match, seat, { rng, noise, samples: samples ?? 1 })[0]!.action
 }
 
-async function runGame({ seed, season, seats, a, b, seatOfA }: ValueNetBenchTask): Promise<ValueNetBenchResult> {
-  const weights = await loadWeights(season, seats)
+async function runGame({ seed, season, seats, a, b, seatOfA, bigButton }: ValueNetBenchTask): Promise<ValueNetBenchResult> {
+  const weights = await loadWeights(season, seats, bigButton !== null)
   const rng = makeRng(seed * 31 + 5)
-  let match = buildNewMatch(seed, seats, season)
+  let match = buildNewMatch(seed, seats, season, { bigButton })
   const adapters = match.players.map((p) => buildMatchAdapter(p.playerId))
   const ms = [0, 0]
   const decisions = [0, 0]

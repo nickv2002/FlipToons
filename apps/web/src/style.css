@@ -1924,11 +1924,6 @@ img.card__icon {
   line-height: 1;
 }
 
-.bot-perf-info__hint--alert {
-  color: var(--color-warning);
-  border-color: var(--color-warning);
-}
-
 .bot-perf-info__popover {
   position: absolute;
   top: 100%;

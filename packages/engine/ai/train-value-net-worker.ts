@@ -8,19 +8,19 @@ import { buildMatchAdapter } from './matchAdapter'
 import { featuresOf, predict, scoreWithNet } from './valueNet'
 import type { Features } from './valueNet'
 
-export type SelfPlayTask = { weights: Float32Array; season: Season; seats: number; seeds: number[]; explore: number; lambda: number }
+export type SelfPlayTask = { weights: Float32Array; season: Season; seats: number; seeds: number[]; explore: number; lambda: number; bigButton: boolean }
 export type SelfPlayResult = { samples: { features: Features; target: number }[]; ended: number }
 
 const MAX_STEPS = 3000
 
-function selfPlay({ weights, season, seats, seeds, explore, lambda }: SelfPlayTask): SelfPlayResult {
+function selfPlay({ weights, season, seats, seeds, explore, lambda, bigButton }: SelfPlayTask): SelfPlayResult {
   const samples: SelfPlayResult['samples'] = []
   let ended = 0
   for (const seed of seeds) {
     const rng = makeRng(seed ^ 0x5bd1e995)
     // Mostly the real threshold, plus some variety, since a host can change it.
     const fameToTriggerEndgame = rng() < 0.8 ? 30 : 6 + Math.floor(rng() * 40)
-    let match = buildNewMatch(seed, seats, season, { fameToTriggerEndgame })
+    let match = buildNewMatch(seed, seats, season, { fameToTriggerEndgame, bigButton: bigButton ? (seed % 2 === 0 ? 'grid' : 'market') : null })
     const adapters = match.players.map((p) => buildMatchAdapter(p.playerId))
     const seen: Features[][] = match.players.map(() => [])
     for (let step = 0; match.shared.phase !== 'ended' && step < MAX_STEPS; step++) {
@@ -32,7 +32,7 @@ function selfPlay({ weights, season, seats, seeds, explore, lambda }: SelfPlayTa
       }
       const id = match.players[seat]!.playerId
       const legal = adapters[seat]!.legalCandidates(match)
-      const action = rng() < explore ? legal[Math.floor(rng() * legal.length)]! : scoreWithNet(weights, match, id, { rng })[0]!.action
+      const action = rng() < explore ? legal[Math.floor(rng() * legal.length)]! : scoreWithNet(weights, match, id, { rng, chanceSamples: 12 })[0]!.action
       match = applyMatchAction(match, id, action).match
       if (match.shared.phase !== 'ended') seen[seat]!.push(featuresOf(match, seat))
     }

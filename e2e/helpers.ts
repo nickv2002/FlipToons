@@ -294,6 +294,13 @@ export async function playToEnd(players: Player[], opts: PlayOptions = {}): Prom
         break
       }
 
+      // The Final Flip's Big Button decision.
+      if (await tryClickFirst(page, '[data-testid="big-button-keep"]')) {
+        note(`${name}: kept the Big Button`)
+        acted = true
+        break
+      }
+
       // A hired or dismissed Pig owes a deck, and holds its owner's turn open
       // until it gets one.
       if (await tryClick(page, 'deck-target-toonDeck')) {

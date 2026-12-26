@@ -2,7 +2,7 @@
 
 One look for every card: a chunky die-cut toon sticker. Flat colour, plum outline, thin white edge (which is what keeps the dark animals visible in dark mode).
 
-Icons are drawn small, on cards especially, so the animal must be recognisable at 18px. `fox`, `bee`, `goldfish` and `eagle` are the four that set the look; start a new icon by looking at them. `cardIcons.test.ts` checks the template and the palette against this file.
+Icons are drawn small, on cards especially, so the animal must be recognisable at 26px. `fox`, `bee`, `goldfish` and `eagle` are the four that set the look; start a new icon by looking at them. `cardIcons.test.ts` checks the template and the palette against this file.
 
 ## File template (exact; the test checks it)
 
@@ -19,9 +19,11 @@ How it works: the group is drawn three times. The two `<use>` copies put a white
 ## Drawing rules
 
 - Keep shapes inside 5..59 on both axes, and fill it: the longest side should run nearly edge to edge.
-- One pose per kind. Mammals: head only, facing front, symmetrical about x=32. Birds: head and chest, facing right. Insects, fish, reptiles and anything else whose head alone says nothing: whole body, facing right. Leave this rule when the body is what identifies the animal (a camel's hump, a peacock's tail), not otherwise.
+- Pose: whichever view names the animal. A head facing front, symmetrical about x=32, when the face does it (bear, tiger, raccoon). The whole body from the side, facing right, when the body does it (capybara, panther, platypus, camel), with real proportions: a stylised outline, not a generic one. Birds: head and chest, or whole body, facing right.
+- Seen from above (salamander, dragonfly, ladybug, spider), the animal looks where it is going, not at you: eyes at the sides or front of the head, no smile, no big white eyeballs. Seen face on or from the side, use the standard eye below.
 - Exaggerate the ONE feature that names the animal; drop the rest. About 8 to 16 shapes. Nothing smaller than 2.5 units.
-- Eyes: `<ellipse rx="3.4" ry="4.2" fill="#2d1746"/>` plus a white `<circle r="1.3" fill="#fff"/>` at up-left (-1.1,-1.5). Two for a front view, 9 to 12 either side of x=32 as the head allows; one for a side view. On dark fur put the eye on a lighter patch, or on a `#ffc83d` or `#fff` ellipse about 1.5 larger.
+- Eyes: small and natural, never googly. `<ellipse rx="2.7" ry="3.2" fill="#2d1746"/>` plus a white `<circle r="1" fill="#fff"/>` at up-left (-0.8,-1.1). Two for a front view, 9 to 12 either side of x=32 as the head allows; one for a side view of a long head (horse, fish, bird). A round head with a single eye in it looks like a cyclops: turn it to three-quarter view with two eyes, or put the eyes where the animal has them (a snail's are on its stalks). No white eyeballs round the pupil; on dark fur put the eye on a patch of lighter fur, or use an iris colour the animal really has.
+- Cartoon, but a step towards the real animal: true proportions, true markings, eyes, ears and legs where they really are. That is what makes it recognisable.
 - Shading: flat only. One shade shape per main part, using that colour's shade from the palette, on the lower right (or lower edge for a front view).
 - Friendly and calm: small smile or none. No eyebrows, tongues, teeth, props, text or scenery, unless that is how you tell the animal.
 - No gradients, filters, opacity, classes, text, or embedded images. One decimal place at most. Aim for under 2000 bytes, since the build inlines every icon into the JavaScript bundle.

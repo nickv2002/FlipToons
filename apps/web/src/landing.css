@@ -110,16 +110,7 @@
 }
 
 .toon-flip .card__icon {
-  font-size: 2.2rem;
-}
-
-/* The faces are light in both themes, so icons keep their light-mode look. */
-.toon-flip img.card__icon {
-  filter: none;
-}
-
-.toon-flip .card__icon--blackened {
-  filter: grayscale(1) brightness(0.25);
+  font-size: 2.5rem;
 }
 
 .toon-flip__name {

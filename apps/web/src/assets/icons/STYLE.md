@@ -2,7 +2,7 @@
 
 One look for every card: a chunky die-cut toon sticker. Flat colour, plum outline, thin white edge (which is what keeps the dark animals visible in dark mode).
 
-Icons are drawn small, on cards especially, so the animal must be recognisable at 26px. `fox`, `bee`, `goldfish` and `eagle` are the four that set the look; start a new icon by looking at them. `cardIcons.test.ts` checks the template and the palette against this file.
+Icons are drawn small, on cards especially, so the animal must be recognisable at 26px. `fox`, `bee`, `goldfish` and `eagle` are the four that set the look; start a new icon by looking at them. `cardIcons.test.ts` checks the template and the palette against this file. `spare/` holds finished drawings with no card yet (a mouse, a meerkat): move one up here if its card ever appears.
 
 ## File template (exact; the test checks it)
 

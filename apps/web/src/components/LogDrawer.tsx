@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { LogEntry } from '../useGame'
 import type { FameSummaryEntry } from '../logSummary'
 import type { BotDecisionRecord } from '../useBotSeats'
@@ -20,6 +20,12 @@ import { ResolveLog } from './ResolveLog'
 //
 // Opens on the summary (MatchSummary); "Show details" swaps in the full text
 // log (ResolveLog) and is remembered.
+// How far off the bottom still counts as at it.
+const BOTTOM_SLACK = 8
+
+// The drawer's body, plus the text log's own capped scroller inside it.
+const scrollers = (body: HTMLElement) => [body, ...body.querySelectorAll<HTMLElement>('.resolve-log__body')]
+
 export type LogDrawerProps = {
   log: LogEntry[]
   debugLog: LogEntry[]
@@ -33,6 +39,28 @@ export type LogDrawerProps = {
 export function LogDrawer({ log, debugLog, currentRoundSummary, botDecisions, players, touchMode, onClose }: LogDrawerProps) {
   const [details, setDetails] = useState(() => loadSettings().logDetails)
   const [zoom, setZoom] = useState<ZoomRequest | null>(null)
+
+  // The newest entry is at the bottom. Follow it, unless the reader has
+  // scrolled up to something earlier.
+  const body = useRef<HTMLDivElement>(null)
+  const following = useRef(true)
+  const noteScroll = () => {
+    following.current = scrollers(body.current!).every((el) => el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK)
+  }
+  const toBottom = () => {
+    for (const el of scrollers(body.current!)) el.scrollTop = el.scrollHeight
+  }
+  // Before paint, so opening or switching views never shows the top first.
+  useLayoutEffect(() => {
+    following.current = true
+    toBottom()
+  }, [details])
+  // Keyed on the newest line, not `log` itself: a table's log is a new array on
+  // every render.
+  const newest = log.at(-1)
+  useLayoutEffect(() => {
+    if (following.current) toBottom()
+  }, [log.length, newest?.round, newest?.text])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -66,7 +94,13 @@ export function LogDrawer({ log, debugLog, currentRoundSummary, botDecisions, pl
               Close
             </button>
           </div>
-          <div className="log-drawer__body">
+          {/* A click can open a round, which moves the bottom without any scroll event. */}
+          <div
+            className="log-drawer__body"
+            ref={body}
+            onScrollCapture={noteScroll}
+            onClick={() => requestAnimationFrame(() => body.current && noteScroll())}
+          >
             {details ? (
               <ResolveLog log={log} debugLog={debugLog} currentRoundSummary={currentRoundSummary} botDecisions={botDecisions} />
             ) : (

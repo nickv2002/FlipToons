@@ -180,9 +180,99 @@ test('against bots, the summary names every seat and comes back after a rejoin',
     await expect(round.getByTestId('summary-player-p0'), visit).toContainText('Ana')
     await expect(round.getByTestId('summary-player-p0'), visit).toContainText('Passed')
     await expect(round.getByTestId('summary-fame'), visit).toHaveCount(3)
-    // Newest round first.
-    await expect(drawer.locator('.summary__round-header').first(), visit).toContainText('Round 2')
+    // Oldest round first.
+    await expect(drawer.locator('.summary__round-header'), visit).toHaveText([/Round 1/, /Round 2/])
     if (visit === 'live') await page.reload()
   }
   await page.context().close()
+})
+
+// How far the given scroller is from its bottom, and whether it scrolls at all.
+const fromBottom = (box: Locator) => box.evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight))
+const overflow = (box: Locator) => box.evaluate((el) => el.scrollHeight - el.clientHeight)
+
+// Scroll events land with the next frame: wait for it, as a reader's eyes would.
+const scrollBox = (box: Locator, to: 'top' | 'bottom') =>
+  box.evaluate((el, to) => {
+    el.scrollTop = to === 'top' ? 0 : el.scrollHeight
+    return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  }, to)
+
+for (const [where, viewport] of [
+  ['desktop', { width: 1280, height: 360 }],
+  ['a phone', { width: 390, height: 360 }],
+] as const) {
+  test.describe(`scrolling the log on ${where}`, () => {
+    test.use({ viewport })
+
+    for (const [view, scroller] of [
+      ['summary', '.log-drawer__body'],
+      ['details', '.resolve-log__body'],
+    ] as const) {
+      test(`the ${view} opens at the newest entry and follows only from there`, async ({ page }) => {
+        await startSolo(page, false)
+        const endRound = async (next: number) => {
+          // The drawer covers the board, so the turn is ended from the keyboard.
+          // Not press(): focusing a button off a short screen scrolls the page itself.
+          await page.getByTestId('end-turn').evaluate((el) => el.focus({ preventScroll: true }))
+          await page.keyboard.press('Enter')
+          await expect(page.getByTestId('round')).toHaveText(`Round ${next}`)
+        }
+        for (let next = 2; next <= 6; next++) await endRound(next)
+
+        // From the very top, so that only the log could move the page: further
+        // down, a shorter board does it by itself.
+        await page.evaluate(() => window.scrollTo(0, 0))
+        const drawer = await openLog(page)
+        if (view === 'details') await page.getByTestId('log-details').check()
+        const box = drawer.locator(scroller)
+        expect(await overflow(box)).toBeGreaterThan(50)
+        expect(await fromBottom(box)).toBe(0)
+
+        const newest = async () => (await box.innerText()).length
+        const before = await newest()
+        await endRound(7)
+        await expect(drawer).toContainText('Round 7')
+        expect(await newest()).not.toBe(before)
+        await expect.poll(() => fromBottom(box)).toBe(0)
+
+        // Scrolled up to read: new entries leave the reader where they are.
+        await scrollBox(box, 'top')
+        await endRound(8)
+        await expect(drawer).toContainText('Round 8')
+        expect(await box.evaluate((el) => el.scrollTop)).toBe(0)
+
+        // Back at the bottom, it follows again.
+        await scrollBox(box, 'bottom')
+        await endRound(9)
+        await expect(drawer).toContainText('Round 9')
+        await expect.poll(() => fromBottom(box)).toBe(0)
+        expect(await page.evaluate(() => window.scrollY)).toBe(0)
+      })
+    }
+
+    test('opening a round by hand does not scroll', async ({ page }) => {
+      await startSolo(page, false)
+      for (let next = 2; next <= 6; next++) {
+        await page.getByTestId('end-turn').click()
+        await expect(page.getByTestId('round')).toHaveText(`Round ${next}`)
+      }
+      const drawer = await openLog(page)
+      const box = drawer.locator('.log-drawer__body')
+      // Round 4 starts closed, with the two newest open below it.
+      const header = drawer.getByTestId('summary-round-4').getByRole('button').first()
+      await header.scrollIntoViewIfNeeded()
+      const at = await box.evaluate((el) => el.scrollTop)
+      await header.click()
+      await expect(header).toHaveAttribute('aria-expanded', 'true')
+      expect(await box.evaluate((el) => el.scrollTop)).toBe(at)
+    })
+  })
+}
+
+test('a log shorter than the drawer opens from the top', async ({ page }) => {
+  await startSolo(page, false)
+  const box = (await openLog(page)).locator('.log-drawer__body')
+  expect(await overflow(box)).toBe(0)
+  expect(await box.evaluate((el) => el.scrollTop)).toBe(0)
 })

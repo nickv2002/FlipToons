@@ -159,9 +159,14 @@
   background: var(--color-negative-bg);
 }
 
-.summary__row--button .summary__mark {
-  color: var(--color-warning);
-  background: var(--color-warning-bg);
+/* A spent Big Button is once a game: solid red, like the button. */
+.summary__row--used .summary__mark {
+  color: canvas;
+  background: var(--color-negative);
+}
+
+.summary__row--used .summary__text {
+  font-weight: 600;
 }
 
 .summary__text .fame-pill {

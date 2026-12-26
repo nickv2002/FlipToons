@@ -122,6 +122,40 @@ test.describe('Big Button — RESET: GRID (two seats, in-round)', () => {
   })
 })
 
+// Every way of pressing the button has to show in the log: the summary's row,
+// and a line of its own under "Show details".
+test.describe('Big Button — in the log', () => {
+  for (const [bigButton, summary] of [
+    ['market', 'Used the Big Button to replace the market'],
+    ['grid', 'Used the Big Button to flip a new grid'],
+  ] as const) {
+    test(`solo RESET: ${bigButton.toUpperCase()}`, async ({ page }) => {
+      await startSolo(page, bigButton)
+      await page.getByTestId(bigButton === 'grid' ? 'use-big-button-grid' : 'use-big-button').click()
+      await expectButtonInLog(page, summary)
+    })
+
+    test(`a two-seat table, RESET: ${bigButton.toUpperCase()}`, async ({ browser }) => {
+      const host = await openPlayer(browser, 'Ana')
+      const roomCode = await hostRoom(host, { bigButton, seed: '7' })
+      const guest = await openPlayer(browser, 'Bo')
+      await joinRoom(guest, roomCode)
+      await host.page.getByTestId('start-game').click()
+      await expect(host.page.getByTestId('turn-indicator')).toBeVisible()
+      await expect(guest.page.getByTestId('turn-indicator')).toBeVisible()
+
+      const [active, idle] = (await activePlayerIsMe(host.page)) ? [host, guest] : [guest, host]
+      await active.page.getByTestId(bigButton === 'grid' ? 'use-big-button-grid' : 'use-big-button').click()
+      // Both seats see it, not only the one who pressed.
+      await expectButtonInLog(active.page, summary)
+      await expectButtonInLog(idle.page, summary)
+
+      await host.page.context().close()
+      await guest.page.context().close()
+    })
+  }
+})
+
 test.describe('the log', () => {
   test('opens on demand and closes again', async ({ page }) => {
     await startSolo(page, null)
@@ -136,6 +170,17 @@ test.describe('the log', () => {
     await expect(page.getByTestId('log-drawer')).toHaveCount(0)
   })
 })
+
+async function expectButtonInLog(page: Page, summary: string): Promise<void> {
+  await page.getByTestId('open-log').click()
+  const drawer = page.getByTestId('log-drawer')
+  await expect(drawer.getByTestId('summary-big-button')).toContainText(summary)
+  await page.getByTestId('log-details').check()
+  await expect(drawer.getByText(/[Uu]sed the Big Button/)).toHaveCount(1)
+  // Remembered between visits, so put it back.
+  await page.getByTestId('log-details').uncheck()
+  await page.getByTestId('close-log').click()
+}
 
 async function startSolo(page: Page, bigButton: 'market' | 'grid' | null): Promise<void> {
   await disableTouchMode(page)

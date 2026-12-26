@@ -33,7 +33,7 @@ export type MatchSummaryProps = {
 type Render = { card: (id: CardId) => ReactNode; name: (id: PlayerId) => string }
 
 export function MatchSummary({ log, players, touchMode, onZoom }: MatchSummaryProps) {
-  const rounds = useMemo(() => summarizeLog(log).reverse(), [log])
+  const rounds = useMemo(() => summarizeLog(log), [log])
   const [toggled, setToggled] = useState<Record<number, boolean>>({})
 
   const render: Render = {
@@ -46,7 +46,7 @@ export function MatchSummary({ log, players, touchMode, onZoom }: MatchSummaryPr
   return (
     <div className="summary" data-testid="match-summary">
       {rounds.map((round, i) => {
-        const open = toggled[round.round] ?? i < OPEN_ROUNDS
+        const open = toggled[round.round] ?? i >= rounds.length - OPEN_ROUNDS
         return (
           <section className="summary__round" key={round.round} data-testid={`summary-round-${round.round}`}>
             <button type="button" className="summary__round-header" aria-expanded={open} onClick={() => setToggled({ ...toggled, [round.round]: !open })}>
@@ -105,7 +105,7 @@ function Player({ player, final, render }: { player: PlayerSummary; final: boole
         <span className="summary__player-name">{render.name(player.playerId)}</span>
         {player.fame !== null && (
           <span className="summary__fame" data-testid="summary-fame">
-            {final ? 'scored' : 'made'} <FamePill value={player.fame} title={final ? 'Final Flip fame' : 'Fame generated this round'} />
+            {final ? 'scored' : 'earned'} <FamePill value={player.fame} title={final ? 'Final Flip fame' : 'Fame generated this round'} />
           </span>
         )}
       </h3>
@@ -163,7 +163,7 @@ function Row({ row, render }: { row: SummaryRow; render: Render }) {
     )
   }
   return (
-    <li className="summary__row summary__row--button" data-testid="summary-big-button">
+    <li className={`summary__row summary__row--${row.use === 'kept' ? 'kept' : 'used'}`} data-testid="summary-big-button">
       <span className="summary__mark" aria-hidden="true">
         ●
       </span>

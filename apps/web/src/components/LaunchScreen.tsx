@@ -6,6 +6,8 @@ import type { ConnectionState } from '../useMatch'
 import { NewGameForm } from './NewGameForm'
 import { LandingStage } from './LandingStage'
 import { MultiplayerStart } from './MultiplayerStart'
+import { SoloDeck } from './SoloDeck'
+import tableTrio from '../assets/table-trio.svg'
 
 export type LaunchStep = 'pick' | 'solo' | 'host' | 'join'
 
@@ -48,13 +50,13 @@ export function LaunchScreen({ step, onPick, onBack, onStartSolo, onHost, onJoin
       <LandingStage animated={animated} />
       <div className="mode-picker__grid">
         <button type="button" className="mode-card mode-card--solo" data-testid="mode-solo" onClick={() => onPick('solo')}>
-          <span className="mode-card__icon">🎲</span>
+          <SoloDeck animated={animated} />
           <span className="mode-card__label">Solo</span>
           <span className="mode-card__subtitle">Play against the clock</span>
         </button>
 
         <button type="button" className="mode-card mode-card--table" data-testid="mode-host" onClick={() => onPick('host')}>
-          <span className="mode-card__icon">🧑‍🤝‍🧑</span>
+          <img className="mode-card__art" src={tableTrio} alt="" draggable={false} />
           <span className="mode-card__label">Table</span>
           <span className="mode-card__subtitle">Play friends, smart bots, or both</span>
         </button>

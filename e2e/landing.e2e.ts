@@ -18,6 +18,13 @@ test.describe('start screen', () => {
     }
   })
 
+  test("Solo's deck runs out card by card, then is shuffled back together", async ({ page }) => {
+    await seedSettings(page, { animationSpeed: 'slow' })
+    await page.goto('/')
+    const left = () => page.getByTestId('solo-deck').getAttribute('data-left')
+    for (const count of ['5', '4', '0', '6', '5']) await expect.poll(left, { intervals: [200], timeout: 12_000 }).toBe(count)
+  })
+
   test('with animations off it is a still picture', async ({ page }) => {
     await seedSettings(page)
     await page.goto('/')
@@ -25,6 +32,7 @@ test.describe('start screen', () => {
     expect(before).toHaveLength(6)
     await page.waitForTimeout(2500)
     expect(await toons(page)).toEqual(before)
+    await expect(page.getByTestId('solo-deck')).toHaveAttribute('data-left', '6')
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
   })
 

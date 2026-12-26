@@ -246,6 +246,12 @@
   line-height: 1;
 }
 
+/* The drawings on Solo and Table: one height, so their labels line up. */
+.mode-card__art {
+  height: 72px;
+  max-width: 100%;
+}
+
 .mode-card__label {
   font-weight: 800;
   font-size: 1.35rem;
@@ -261,6 +267,92 @@
 
 .mode-card--join .mode-card__label {
   font-size: 1rem;
+}
+
+/* ---------- Solo's deck ---------- */
+
+.solo-deck {
+  position: relative;
+  width: 46px;
+}
+
+/* Higher cards sit up and to the left, which gives the deck its thickness. */
+.solo-deck__card {
+  position: absolute;
+  inset: 12px 0 0;
+  translate: calc(var(--i) * -1px + 2.5px) calc(var(--i) * -2.4px);
+  perspective: 300px;
+}
+
+.solo-deck__turn {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.solo-deck .toon-flip__face {
+  border-width: 1.5px;
+  border-radius: 8px;
+}
+
+.solo-deck .toon-flip__face--back {
+  background: repeating-linear-gradient(45deg, #7048e8 0 5px, #5f3dc4 5px 10px);
+}
+
+.solo-deck .card__icon {
+  font-size: 2rem;
+}
+
+.solo-deck__card--gone {
+  animation: solo-dismiss 1.2s ease-in-out both;
+}
+
+.solo-deck__card--gone .solo-deck__turn {
+  animation: solo-turn 0.5s ease-in-out both;
+}
+
+.solo-deck__card--shuffling {
+  animation: solo-shuffle 1.6s ease-in-out both;
+}
+
+/* Off the deck, face up for a moment, then grey and gone. */
+@keyframes solo-dismiss {
+  40%,
+  65% {
+    transform: translate(calc(var(--side) * 38px), -4px) rotate(calc(var(--side) * 8deg));
+    filter: none;
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(var(--side) * 38px), -4px) rotate(calc(var(--side) * 8deg));
+    filter: grayscale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes solo-turn {
+  to {
+    transform: rotateY(calc(var(--side) * 180deg));
+  }
+}
+
+/* Two halves come in, then riffle together twice. */
+@keyframes solo-shuffle {
+  0% {
+    transform: translate(calc(var(--side) * 34px), 10px) rotate(calc(var(--side) * 14deg));
+    opacity: 0;
+  }
+  20%,
+  60% {
+    transform: translate(calc(var(--side) * 26px)) rotate(calc(var(--side) * 9deg));
+    opacity: 1;
+  }
+  40%,
+  80%,
+  100% {
+    transform: none;
+    opacity: 1;
+  }
 }
 
 @media (max-width: 560px) {

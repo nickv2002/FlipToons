@@ -13,7 +13,7 @@ This is a digital adaptation of a real board game — buy it and read the rules 
 
 ## Developer info
 
-Requires [bun](https://bun.sh) (runtime, package manager, test runner) and [wrangler](https://developers.cloudflare.com/workers/wrangler/) (Cloudflare's CLI, for the multiplayer server).
+Requires [bun](https://bun.sh) (runtime, package manager, test runner) plus Node 22.19 or newer for [cf](https://developers.cloudflare.com/cf/) (Cloudflare's CLI, for the multiplayer server; `bun install` installs it, and it does not run under Bun).
 
 ```sh
 bun install # install dependencies

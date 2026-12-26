@@ -32,11 +32,13 @@ test:
 	cd apps/worker && bunx vitest run
 
 ## bunx tsc --noEmit, from repo root
+# The worker's binding and runtime types are generated from cloudflare.config.ts, not committed.
 # All three projects. The root config covers packages/ only; apps/worker and
 # apps/web have their own, and for a long time nothing ran them — which is how
 # a wrong field name in the server reached a commit.
 typecheck:
 	bunx tsc --noEmit -p .
+	cd apps/worker && bunx cf workers types
 	bunx tsc --noEmit -p apps/worker/tsconfig.json
 	bunx tsc --noEmit -p apps/web/tsconfig.json
 

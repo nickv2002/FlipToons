@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GUI, hosted: starts apps/worker (ws://localhost:8787, via `wrangler dev`)
+# GUI, hosted: starts apps/worker (ws://localhost:8787, via `cf dev`)
 # and apps/web (http://localhost:5173) together, so "Host a table" on the
 # launch screen has a server to talk to and a room-code game can be resumed
 # from another tab/device. Ctrl-C stops both.
@@ -13,7 +13,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-(cd "$ROOT/apps/worker" && bunx wrangler dev --ip 0.0.0.0) &
+(cd "$ROOT/apps/worker" && bunx cf dev --host 0.0.0.0 --bypass-lock) &
 SERVER_PID=$!
 
 echo "Waiting for the server on port $SERVER_PORT..."

@@ -6,8 +6,8 @@ import type { MatchDifficulty } from '../../../packages/engine/ai'
 
 // In production the Worker serves apps/web's build itself, so the page and
 // the API/WS are same-origin. In local dev, apps/web runs on Vite's own dev
-// server (port 5173) while apps/worker runs separately under `wrangler dev`
-// (port 8787, wrangler's default — see scripts/play.sh) — so dev needs an
+// server (port 5173) while apps/worker runs separately under `cf dev`
+// (port 8787, set in apps/worker/vite.config.ts — see scripts/play.sh) — so dev needs an
 // explicit origin instead of `window.location.origin`.
 const WORKER_ORIGIN = import.meta.env.DEV ? `http://${window.location.hostname}:${import.meta.env.VITE_WORKER_PORT ?? 8787}` : window.location.origin
 const WS_ORIGIN = WORKER_ORIGIN.replace(/^http/, 'ws')

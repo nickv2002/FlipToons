@@ -1,6 +1,8 @@
 node_modules/
 apps/web/dist/
 apps/web/.vite/
+apps/worker/.cloudflare/
+# Left over in checkouts that ran Wrangler.
 apps/worker/.wrangler/
 
 .env

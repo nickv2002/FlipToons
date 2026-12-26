@@ -38,6 +38,8 @@ packages/engine/     Pure TS, zero runtime deps. The rules engine.
   matchSummary.ts       groups those events into the log drawer's summary (pure)
 
 apps/worker/           Cloudflare Worker + Durable Object. Room-code hosted/resumable games.
+  cloudflare.config.ts    both Workers' settings for cf (see "Cloudflare tooling")
+  vite.config.ts          how cf builds and serves the Worker
   room.ts                 RoomDurableObject — one instance per room, hibernatable WebSockets,
                            state persisted to ctx.storage, alarm() drives turn-timeout + eviction
   worker.ts                fetch entry: serves apps/web's build, POST /api/rooms, /ws routing
@@ -81,7 +83,7 @@ Referance/*.HEIC        Photos of the physical rulebook/cards (transcription sou
 
 `make help` lists targets. Common ones:
 
-- `make play` — web client + Worker (`wrangler dev`) together (room-code hosted games)
+- `make play` — web client + Worker (`cf dev`) together (room-code hosted games)
 - `make web` — web client only, local solo, no server
 - `make stop` — kill any repo process this Makefile started (web/server)
 - `make test` — `bun test` (the engine suite) plus `apps/worker`'s own DO test suite, run separately via `vitest` in that order (see Testing below) — Workers run on `workerd`, not Bun, so `bun test` itself can't collect `apps/worker`'s tests.
@@ -89,7 +91,16 @@ Referance/*.HEIC        Photos of the physical rulebook/cards (transcription sou
 - `make lint` — oxlint, **default recommended rules only** (`.oxlintrc.json`). The baseline is 0, so a finding here is always new. Stylistic rule sets are deliberately off; type-aware checking is `make typecheck`'s job.
 - `make e2e` — Playwright browser tests; starts both servers itself
 
-Toolchain is **bun** — runtime, package manager, test runner — for `packages/engine` and `apps/web`. No node/npm/tsx. `apps/worker` additionally uses **wrangler** (Cloudflare's CLI: `wrangler dev`, `wrangler deploy`) and **vitest** (via `@cloudflare/vitest-plugin`) for its own DO test suite, since Workers run on `workerd`, not Bun — `cd apps/worker && bunx vitest run`.
+Toolchain is **bun** — runtime, package manager, test runner — for `packages/engine` and `apps/web`. `apps/worker` uses **cf** (Cloudflare's CLI), **Vite 8** with `@cloudflare/vite-plugin`, and **vitest** (via `@cloudflare/vitest-plugin`) for its own DO test suite, since Workers run on `workerd`, not Bun — `cd apps/worker && bunx vitest run`. These three run under Node (22.19 or newer), which plain `bunx` does by itself; never add `--bun` to them.
+
+## Cloudflare tooling
+
+The project uses `cf`, not Wrangler: don't add a Wrangler config file or dependency, and translate `wrangler` commands in Cloudflare docs with `cf cli search`.
+
+- **`apps/worker/cloudflare.config.ts` holds both Workers.** `--mode beta` is `fliptoons-beta`; no mode is production `fliptoons`. Any mode it doesn't know throws, so a typo can't deploy production.
+- **`exports` is the Durable Object lifecycle declaration** (there are no `migrations` tags). The `RoomDurableObject` entry matches namespaces that hold live rooms: changing or removing it affects them.
+- **`apps/worker/vite.config.ts`** serves `apps/web/dist` as the static assets (`publicDir`), so `cf deploy` needs the web app built first. `scripts/deploy.sh` does that.
+- **Types are generated, not committed.** `cf workers types` writes `apps/worker/.cloudflare/types/` (`make typecheck` runs it).
 
 ## Deploy workflow — beta is the auto-ship branch
 

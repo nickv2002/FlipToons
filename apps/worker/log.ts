@@ -1,6 +1,6 @@
 // Worker-side logging. Deliberately tiny and console-based, same as the Bun
 // server this replaced: this repo has zero runtime dependencies and a
-// logging library would be its first. `wrangler tail` / the dashboard capture
+// logging library would be its first. `cf observability tail` / the dashboard capture
 // console output directly, so there is no local-file concern here.
 //
 // The one thing every line must carry is the ROOM CODE, so a report of "our

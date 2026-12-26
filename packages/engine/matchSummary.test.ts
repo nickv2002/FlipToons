@@ -143,6 +143,15 @@ describe('summarizeLog', () => {
     expect(t.player(1, 'p0').rows).toMatchObject([{ kind: 'bigButton', use: 'market' }, { kind: 'action', number: 1 }])
   })
 
+  test.each(['market', 'grid'] as const)('a %s reset as the turn’s only move is in the summary and in the text log', (bigButton) => {
+    const t = atMarket(2, { bigButton })
+    t.act('p0', { kind: 'useBigButton' }).act('p0', { kind: 'endTurn' })
+    const me = t.player(1, 'p0')
+    expect(me.rows).toMatchObject([{ kind: 'bigButton', use: bigButton }])
+    expect(me.note).toBeNull()
+    expect(t.log.filter((l) => l.playerId === 'p0' && l.text.startsWith('used the Big Button'))).toHaveLength(1)
+  })
+
   test('the Skunk’s forced dismissal is listed before the turn', () => {
     for (let seed = 1; seed < 50; seed++) {
       const t = new Table(buildNewMatch(seed, 2, 1, { fameToTriggerEndgame: 999 })).flip()

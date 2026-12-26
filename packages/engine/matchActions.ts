@@ -360,7 +360,8 @@ export function applyMatchAction(match: Match, playerId: PlayerId, action: Match
       const flipNotes: EngineLogLine[] = []
       const next = matchApplyGridReset(match, playerId, flipNotes, debugLines)
       const fameAfter = next.players[index].fameGeneratedThisRound
-      addEventsFirst(flipNotes[0], [
+      // Its own line: without one, the text log only shows an unexplained second flip.
+      say('used the Big Button: collected their grid and flipped again.', playerId, [
         { kind: 'bigButton', use: 'grid', fameBefore: view.fameGeneratedThisRound, fameAfter },
         { kind: 'fame', fame: fameAfter },
       ])

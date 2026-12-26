@@ -6,7 +6,7 @@ import type { MatchDifficulty } from '../../../../packages/engine/ai'
 import { loadSettings, saveSettings } from '../settings'
 import { sanitizePlayerName } from '../../../worker/protocol'
 import { BigButtonOption } from './BigButtonOption'
-import { OptionCards } from './OptionCards'
+import { SeasonOption } from './SeasonOption'
 
 export type MultiplayerStartProps = {
   // Host and join are two panels behind two cards on the launch screen, not
@@ -46,16 +46,7 @@ export function MultiplayerStart({ variant, onHost, onJoin, onBack, connection, 
 
       {variant === 'host' ? (
         <>
-          <OptionCards
-            label="Season"
-            value={season}
-            onChange={(value) => setSeason(value as Season)}
-            options={[
-              { value: 1, label: 'Season 1', icon: '🍂', testId: 'season-1' },
-              { value: 2, label: 'Season 2', icon: '🌊', testId: 'season-2' },
-              { value: 'both', label: 'Season 1+2', icon: '🍂🌊', testId: 'season-both' },
-            ]}
-          />
+          <SeasonOption value={season} onChange={setSeason} />
 
           <BigButtonOption value={bigButton} onChange={setBigButton} />
 

@@ -5,7 +5,8 @@
 export type Option<T extends string | number> = {
   value: T
   label: string
-  icon?: string
+  // Image URLs (assets/ui), drawn side by side.
+  icons?: string[]
   subtitle?: string
   testId?: string
 }
@@ -35,7 +36,13 @@ export function OptionCards<T extends string | number>({ label, options, value, 
               className={'option-card' + (active ? ' option-card--active' : '')}
               onClick={() => onChange(option.value)}
             >
-              {option.icon && <span className="option-card__icon">{option.icon}</span>}
+              {option.icons && (
+                <span className="option-card__icons">
+                  {option.icons.map((url) => (
+                    <img key={url} src={url} alt="" draggable={false} />
+                  ))}
+                </span>
+              )}
               <span className="option-card__label">{option.label}</span>
               {option.subtitle && <span className="option-card__subtitle">{option.subtitle}</span>}
             </button>

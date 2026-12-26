@@ -18,6 +18,13 @@ test.describe('start screen', () => {
     }
   })
 
+  test("Solo's deck runs out card by card, then is shuffled back together", async ({ page }) => {
+    await seedSettings(page, { animationSpeed: 'slow' })
+    await page.goto('/')
+    const left = () => page.getByTestId('solo-deck').getAttribute('data-left')
+    for (const count of ['5', '4', '0', '6', '5']) await expect.poll(left, { intervals: [200], timeout: 12_000 }).toBe(count)
+  })
+
   test('with animations off it is a still picture', async ({ page }) => {
     await seedSettings(page)
     await page.goto('/')
@@ -25,11 +32,12 @@ test.describe('start screen', () => {
     expect(before).toHaveLength(6)
     await page.waitForTimeout(2500)
     expect(await toons(page)).toEqual(before)
+    await expect(page.getByTestId('solo-deck')).toHaveAttribute('data-left', '6')
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
   })
 
   for (const width of [320, 390, 1280]) {
-    test(`Solo and Table are the same size, in view and side by side at ${width}px`, async ({ page }) => {
+    test(`Table and Solo are the same size, in view and side by side at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 720 })
       await seedSettings(page, { animationSpeed: 'slow' })
       await page.goto('/')
@@ -38,6 +46,7 @@ test.describe('start screen', () => {
       const solo = (await page.getByTestId('mode-solo').boundingBox())!
       const table = (await page.getByTestId('mode-host').boundingBox())!
       expect(table.y).toBe(solo.y)
+      expect(table.x).toBeLessThan(solo.x)
       expect(table.height).toBe(solo.height)
       expect(table.width).toBeCloseTo(solo.width, 0)
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)

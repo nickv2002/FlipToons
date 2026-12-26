@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { allCards } from '../../../../packages/engine/cards'
 import type { Card } from '../../../../packages/engine/cards/types'
+import { randomToon } from '../randomToon'
 import { CardIcon } from './Card'
 
 const TITLE = 'FlipToons'
@@ -16,11 +16,6 @@ type Slot = { faces: [Card | null, Card | null]; turns: number }
 type Stage = { slots: Slot[]; flips: number }
 
 const showing = (slot: Slot) => slot.faces[slot.turns % 2]
-
-function randomToon(exclude: (Card | null)[]): Card {
-  const pool = allCards.filter((card) => !exclude.includes(card))
-  return pool[Math.floor(Math.random() * pool.length)]
-}
 
 function flipNext({ slots, flips }: Stage): Stage {
   const index = flips % SLOTS

@@ -514,9 +514,13 @@ button {
   font-weight: 700;
 }
 
-.option-card__icon {
-  font-size: 1.4rem;
-  line-height: 1;
+.option-card__icons {
+  display: flex;
+  gap: 0.15rem;
+}
+
+.option-card__icons img {
+  height: 2.1rem;
 }
 
 .option-card__label {

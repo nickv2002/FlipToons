@@ -9,6 +9,12 @@ import type { ZoomRequest } from './CardZoomSheet'
 import { MatchSummary } from './MatchSummary'
 import { ResolveLog } from './ResolveLog'
 
+// How far off the bottom still counts as at it.
+const BOTTOM_SLACK = 8
+
+// The drawer's body, plus the text log's own capped scroller inside it.
+const scrollers = (body: HTMLElement) => [body, ...body.querySelectorAll<HTMLElement>('.resolve-log__body')]
+
 // The log, on demand. It used to be a permanent sidebar taking a third of the
 // page above 1100px — which is what forced .app__game's max-width arithmetic
 // to be retuned twice, and what squeezed the market pane to a few card widths
@@ -20,12 +26,6 @@ import { ResolveLog } from './ResolveLog'
 //
 // Opens on the summary (MatchSummary); "Show details" swaps in the full text
 // log (ResolveLog) and is remembered.
-// How far off the bottom still counts as at it.
-const BOTTOM_SLACK = 8
-
-// The drawer's body, plus the text log's own capped scroller inside it.
-const scrollers = (body: HTMLElement) => [body, ...body.querySelectorAll<HTMLElement>('.resolve-log__body')]
-
 export type LogDrawerProps = {
   log: LogEntry[]
   debugLog: LogEntry[]

@@ -1,4 +1,6 @@
 import type { ResetEffect } from '../../../../packages/engine/state'
+import button from '../assets/ui/button.svg'
+import buttonOff from '../assets/ui/button-off.svg'
 import { OptionCards } from './OptionCards'
 
 // The Big Button mini-expansion's one setup decision, shared by the solo and
@@ -23,9 +25,9 @@ export function BigButtonOption({ value, onChange }: BigButtonOptionProps) {
         value={value ?? 'off'}
         onChange={(next) => onChange(next === 'off' ? null : (next as ResetEffect))}
         options={[
-          { value: 'off', label: 'Off', icon: '⚪', subtitle: 'Base game', testId: 'big-button-off' },
-          { value: 'market', label: 'Reset Market', icon: '🔴', subtitle: 'Reshuffle the market', testId: 'big-button-market' },
-          { value: 'grid', label: 'Reset Grid', icon: '🔴', subtitle: 'Re-flip your board', testId: 'big-button-grid' },
+          { value: 'off', label: 'Off', icons: [buttonOff], subtitle: 'Base game', testId: 'big-button-off' },
+          { value: 'market', label: 'Reset Market', icons: [button], subtitle: 'Reshuffle the market', testId: 'big-button-market' },
+          { value: 'grid', label: 'Reset Grid', icons: [button], subtitle: 'Re-flip your board', testId: 'big-button-grid' },
         ]}
       />
       <p className="config-panel__hint">

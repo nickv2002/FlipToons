@@ -168,7 +168,7 @@
 
 /* ---------- Mode cards ---------- */
 
-/* Solo and Table side by side at every width, the same size; Join is the
+/* Table and Solo side by side at every width, the same size; Join is the
    smaller one under both. */
 .mode-picker__grid {
   display: grid;
@@ -241,11 +241,6 @@
   background: color-mix(in srgb, canvastext 6%, canvas);
 }
 
-.mode-card__icon {
-  font-size: 2.6rem;
-  line-height: 1;
-}
-
 /* The drawings on Solo and Table: one height, so their labels line up. */
 .mode-card__art {
   height: 72px;
@@ -261,8 +256,8 @@
   font-size: 0.85rem;
 }
 
-.mode-card--join .mode-card__icon {
-  font-size: 1.2rem;
+.mode-card__icon {
+  height: 2rem;
 }
 
 .mode-card--join .mode-card__label {

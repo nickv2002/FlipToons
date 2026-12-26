@@ -4,6 +4,10 @@ import type { SoloDifficulty } from '../../../../packages/engine/setup'
 import type { ResetEffect } from '../../../../packages/engine/state'
 import { BigButtonOption } from './BigButtonOption'
 import { OptionCards } from './OptionCards'
+import { SeasonOption } from './SeasonOption'
+import easy from '../assets/ui/easy.svg'
+import hard from '../assets/ui/hard.svg'
+import normal from '../assets/ui/normal.svg'
 
 export type NewGameFormProps = {
   onStart: (seed: number, difficulty: SoloDifficulty, season: Season, bigButton: ResetEffect | null) => void
@@ -31,25 +35,16 @@ export function NewGameForm({ onStart, onBack }: NewGameFormProps) {
       </button>
       <h1>Solo</h1>
 
-      <OptionCards
-        label="Season"
-        value={season}
-        onChange={(value) => setSeason(value as Season)}
-        options={[
-          { value: 1, label: 'Season 1', icon: '🍂', testId: 'season-1' },
-          { value: 2, label: 'Season 2', icon: '🌊', testId: 'season-2' },
-          { value: 'both', label: 'Season 1+2', icon: '🍂🌊', testId: 'season-both' },
-        ]}
-      />
+      <SeasonOption value={season} onChange={setSeason} />
 
       <OptionCards
         label="Difficulty"
         value={difficulty}
         onChange={setDifficulty}
         options={[
-          { value: 'easy', label: 'Easy', icon: '🙂', testId: 'difficulty-easy' },
-          { value: 'normal', label: 'Normal', icon: '😐', testId: 'difficulty-normal' },
-          { value: 'hard', label: 'Hard', icon: '😤', testId: 'difficulty-hard' },
+          { value: 'easy', label: 'Easy', icons: [easy], testId: 'difficulty-easy' },
+          { value: 'normal', label: 'Normal', icons: [normal], testId: 'difficulty-normal' },
+          { value: 'hard', label: 'Hard', icons: [hard], testId: 'difficulty-hard' },
         ]}
       />
 

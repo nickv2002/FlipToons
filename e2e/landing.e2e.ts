@@ -37,7 +37,7 @@ test.describe('start screen', () => {
   })
 
   for (const width of [320, 390, 1280]) {
-    test(`Solo and Table are the same size, in view and side by side at ${width}px`, async ({ page }) => {
+    test(`Table and Solo are the same size, in view and side by side at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 720 })
       await seedSettings(page, { animationSpeed: 'slow' })
       await page.goto('/')
@@ -46,6 +46,7 @@ test.describe('start screen', () => {
       const solo = (await page.getByTestId('mode-solo').boundingBox())!
       const table = (await page.getByTestId('mode-host').boundingBox())!
       expect(table.y).toBe(solo.y)
+      expect(table.x).toBeLessThan(solo.x)
       expect(table.height).toBe(solo.height)
       expect(table.width).toBeCloseTo(solo.width, 0)
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)

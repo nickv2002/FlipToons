@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { dealTime, planStep, showsAtOnce, TIMINGS } from './plan'
 import type { AnimationSpeed, Plan, Timing } from './plan'
 import { ShowQueue } from './showQueue'
-import { buildFlight, fadeOutMarket, labelOf, measureMarket, playArrival, vacate } from './stage'
-import type { Flight } from './stage'
+import { buildFade, buildFlight, fadeOutMarket, labelOf, measureMarket, playArrival, vacate, worthPlaying } from './stage'
+import type { Fade, Flight } from './stage'
 import { diffTables, isNewGame } from './tableDiff'
 import type { Table, TableDiff } from './tableDiff'
 
@@ -22,7 +22,7 @@ export type Presentation<T> = {
   shown: T | null
   // `shown` is the real state, so it is safe to act on.
   isCurrent: boolean
-  flights: Flight[]
+  flights: (Flight | Fade)[]
   onFlightDone: (id: number) => void
   whenIdle: (callback: () => void) => () => void
 }
@@ -36,7 +36,7 @@ export function usePresentation<T>(live: T | null, options: PresentationOptions<
   optionsRef.current = options
 
   const [shown, setShown] = useState<T | null>(live)
-  const [flights, setFlights] = useState<Flight[]>([])
+  const [flights, setFlights] = useState<(Flight | Fade)[]>([])
   const snapRef = useRef(false)
   const heldRef = useRef<(Animation | undefined)[]>([])
   const stepRef = useRef<{ diff: TableDiff; plan: Plan; startedAt: number } | null>(null)
@@ -56,11 +56,15 @@ export function usePresentation<T>(live: T | null, options: PresentationOptions<
       const [before, after] = [toTable(prev), toTable(next)]
       const diff = diffTables(before, after)
       const immediate = atOnce(prev, next)
+      if (!immediate) diff.moves = diff.moves.filter(worthPlaying)
       const plan = planStep(diff, timingFor(now), { atOnce: immediate, me, backlog, gridRows: gridRows(after) })
-      const started = diff.moves.flatMap((move, i) => buildFlight(move, plan.flights[i], labelOf(move, me, nameOf)) ?? [])
+      const started = diff.moves.flatMap((move, i) => {
+        const label = labelOf(move, me, nameOf)
+        return (move.kind === 'dismiss' ? buildFade(move, plan.flights[i], label, immediate) : buildFlight(move, plan.flights[i], label)) ?? []
+      })
       if (started.length > 0) setFlights((flying) => [...flying, ...started])
       if (!immediate) {
-        heldRef.current = [...diff.moves.map((move, i) => vacate(move, plan.flights[i].delay)), ...fadeOutMarket(diff.marketLeft, plan.leave)]
+        heldRef.current = [...diff.moves.map((move, i) => vacate(move, plan.flights[i])), ...fadeOutMarket(diff.marketLeft, plan.leave)]
       }
       stepRef.current = { diff, plan, startedAt: performance.now() }
       return plan

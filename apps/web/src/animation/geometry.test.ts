@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { endPoint, labelShift, startPoint } from './geometry'
+import { endPoint, inView, labelShift, startPoint } from './geometry'
 
 const view = { width: 390, height: 844, topInset: 60 }
 const chip = { left: 300, width: 60, height: 24 }
@@ -18,6 +18,15 @@ test('a card scrolled away sets off from just inside the screen', () => {
   expect(startPoint({ ...card, top: 300 }, view)).toEqual({ x: 50, y: 360 })
   expect(startPoint({ ...card, top: -900 }, view)).toEqual({ x: 50, y: 128 })
   expect(startPoint({ ...card, top: 2000 }, view)).toEqual({ x: 50, y: 776 })
+})
+
+test('a card fades in place only if a fair part of it is on screen', () => {
+  const card = { left: 10, width: 80, height: 120 }
+  expect(inView({ ...card, top: 300 }, view)).toBe(true)
+  expect(inView({ ...card, top: 10 }, view)).toBe(true)
+  expect(inView({ ...card, top: -40 }, view)).toBe(false)
+  expect(inView({ ...card, top: 830 }, view)).toBe(false)
+  expect(inView({ ...card, top: 2000 }, view)).toBe(false)
 })
 
 test('labels are kept on screen', () => {

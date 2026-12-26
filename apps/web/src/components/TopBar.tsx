@@ -24,12 +24,14 @@ export type TopBarProps = {
   onTouchModeChange: (next: boolean) => void
   animationSpeed: AnimationSpeed
   onAnimationSpeedChange: (next: AnimationSpeed) => void
+  muted: boolean
+  onMutedChange: (next: boolean) => void
   // "Abandon game" reads wrong when three other people are still playing.
   leaveLabel: string
   onLeave: () => void
 }
 
-export function TopBar({ round, status, onOpenLog, touchMode, onTouchModeChange, animationSpeed, onAnimationSpeedChange, leaveLabel, onLeave }: TopBarProps) {
+export function TopBar({ round, status, onOpenLog, touchMode, onTouchModeChange, animationSpeed, onAnimationSpeedChange, muted, onMutedChange, leaveLabel, onLeave }: TopBarProps) {
   return (
     <header className="top-bar" data-testid="top-bar">
       <span className="top-bar__round" data-testid="round">
@@ -45,6 +47,8 @@ export function TopBar({ round, status, onOpenLog, touchMode, onTouchModeChange,
           onTouchModeChange={onTouchModeChange}
           animationSpeed={animationSpeed}
           onAnimationSpeedChange={onAnimationSpeedChange}
+          muted={muted}
+          onMutedChange={onMutedChange}
         />
         {/* Never behind a menu and never inside the log drawer: a table whose
             active player has dropped leaves everyone else waiting with

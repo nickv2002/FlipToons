@@ -24,6 +24,12 @@ export function endPoint(target: Rect, view: Viewport): Point & { offScreen: boo
   return { x, y, offScreen: false }
 }
 
+// Whether enough of a card shows to be worth animating where it is.
+export function inView(card: Rect, view: Viewport): boolean {
+  const showing = Math.min(card.top + card.height, view.height) - Math.max(card.top, view.topInset)
+  return showing > card.height / 3
+}
+
 // How far to nudge a label centred on x so it stays on screen.
 export function labelShift(x: number, labelWidth: number, viewWidth: number): number {
   const half = labelWidth / 2 + MARGIN

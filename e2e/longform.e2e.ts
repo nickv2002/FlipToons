@@ -6,7 +6,7 @@ import type { PlayTally } from './helpers'
 
 // A full-length two-seat game at the REAL fame threshold, run by hand.
 //
-// Not part of `make e2e` — it takes minutes. This is a debugging harness: run
+// Not part of `make e2e` — it takes a couple of minutes. This is a debugging harness: run
 // it when something smells wrong, read what it reports. `make e2e-long`.
 //
 // Why it exists. The standard suite's 'buy' games are played at a threshold of
@@ -41,7 +41,7 @@ const FULL_FAME_THRESHOLD = '30'
 const TRANSCRIPT_DIR = join(process.cwd(), '.longform')
 
 // One seed per season by default — a threshold-30 game is several times longer
-// than the 26s-1.1m the short ones take, so a multi-seed default would make
+// than the short ones, so a multi-seed default would make
 // the harness too slow to reach for. FLIPTOONS_SEEDS=3,11,29 to widen it.
 const SEEDS = (process.env.FLIPTOONS_SEEDS ?? '11').split(',').map((s) => s.trim()).filter(Boolean)
 

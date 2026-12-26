@@ -1143,16 +1143,6 @@ button {
   filter: grayscale(1);
 }
 
-.card--facedown img.card__icon {
-  filter: grayscale(1) invert(0);
-}
-
-@media (prefers-color-scheme: dark) {
-  .card--facedown img.card__icon {
-    filter: grayscale(1) invert(1);
-  }
-}
-
 .card__facedown-tag {
   font-size: 0.7rem;
   font-weight: 600;
@@ -1169,42 +1159,19 @@ button {
   gap: 0.4rem;
 }
 
+.card__icon-row {
+  align-items: center;
+}
+
 .card__rank {
   font-size: 0.75rem;
   opacity: 0.75;
 }
 
 .card__icon {
-  font-size: 1.1rem;
-  line-height: 1;
-}
-
-img.card__icon {
   width: 1.1em;
   height: 1.1em;
-  /* Vendored SVGs are stripped to bare paths with no fill (they'd inherit
-     currentColor if inlined, but these are loaded via <img src>, which
-     can't be tinted with `fill` or `color`) — invert via filter under dark
-     mode so the icon stays visible against `body`'s color-scheme: light
-     dark background instead of rendering as near-invisible dark strokes. */
-  filter: invert(0);
-}
-
-@media (prefers-color-scheme: dark) {
-  img.card__icon {
-    filter: invert(1);
-  }
-}
-
-.card__icon--blackened {
-  filter: grayscale(1) brightness(0.25);
-}
-
-/* Near black on a near-black card needs an edge to be seen at all. */
-@media (prefers-color-scheme: dark) {
-  .card__icon--blackened {
-    filter: grayscale(1) brightness(0.35) drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
-  }
+  font-size: 1.6rem;
 }
 
 /* Long names (Caterpillar, Dragonfly, Butterfly) never wrap to a second
@@ -1266,7 +1233,7 @@ img.card__icon {
 }
 
 .card--compact .card__icon {
-  font-size: 1rem;
+  font-size: 1.45rem;
 }
 
 .card--compact .card__name {

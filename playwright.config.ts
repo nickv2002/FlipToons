@@ -11,6 +11,8 @@ import { defineConfig, devices } from '@playwright/test'
 // test the other checkout's code.
 const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 5173)
 const WORKER_PORT = Number(process.env.E2E_WORKER_PORT ?? 8787)
+// Per port, so two runs in one checkout don't overwrite each other's build.
+const WEB_BUILD = `.vite/e2e-${WEB_PORT}`
 
 export default defineConfig({
   testDir: './e2e',
@@ -19,10 +21,10 @@ export default defineConfig({
   // test.describe() to be called here"). The two runners stay out of each
   // other's way by filename.
   testMatch: '**/*.e2e.ts',
-  // Serial. The two "players" in a test are two browser contexts driving ONE
-  // shared server-side match, held by one Durable Object instance per room.
-  workers: 1,
-  fullyParallel: false,
+  // Every test opens its own browsers and its own room (one Durable Object
+  // each), so tests don't share anything. Fewer workers: E2E_WORKERS=2.
+  fullyParallel: true,
+  workers: Number(process.env.E2E_WORKERS ?? 6),
   timeout: 90_000,
   expect: { timeout: 15_000 },
   reporter: process.env.CI ? 'list' : [['list']],
@@ -44,8 +46,11 @@ export default defineConfig({
       stderr: 'pipe',
     },
     {
-      command: `bunx vite --port ${WEB_PORT} --strictPort`,
-      env: { VITE_WORKER_PORT: String(WORKER_PORT) },
+      // One bundle instead of the dev server's ~150 modules per page load, which
+      // was slow and, on a busy machine, slow enough to time tests out. Built in
+      // development mode, so React's warnings and StrictMode stay on.
+      command: `bunx vite build --outDir ${WEB_BUILD} --emptyOutDir --logLevel error && bunx vite preview --outDir ${WEB_BUILD} --port ${WEB_PORT} --strictPort`,
+      env: { NODE_ENV: 'development', VITE_WORKER_PORT: String(WORKER_PORT) },
       cwd: 'apps/web',
       port: WEB_PORT,
       reuseExistingServer: !process.env.CI,

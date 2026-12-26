@@ -2,9 +2,9 @@ import type { AnimationSpeed } from './animation/plan'
 
 const SETTINGS_KEY = 'fliptoons.settings.v1'
 
-export type Settings = { touchMode: boolean; lastName: string; logDetails: boolean; animationSpeed?: AnimationSpeed }
+export type Settings = { touchMode: boolean; lastName: string; logDetails: boolean; muted: boolean; animationSpeed?: AnimationSpeed }
 
-const DEFAULT_SETTINGS: Settings = { touchMode: true, lastName: '', logDetails: false }
+const DEFAULT_SETTINGS: Settings = { touchMode: true, lastName: '', logDetails: false, muted: false }
 
 export function loadSettings(): Settings {
   try {

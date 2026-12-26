@@ -169,44 +169,6 @@ test.describe('a two-player game, played from both sides', () => {
     await guest.page.context().close()
   })
 
-  test('a full game runs from the lobby to a winner, and both sides agree on it', async ({ browser }) => {
-    const host = await openPlayer(browser, 'Ana')
-    const roomCode = await hostRoom(host, { seed: '11' })
-    const guest = await openPlayer(browser, 'Bo')
-    await joinRoom(guest, roomCode)
-    await host.page.getByTestId('start-game').click()
-
-    for (const p of [host, guest]) await expect(p.page.getByTestId('match')).toBeVisible()
-
-    await playToEnd([host, guest], { policy: 'pass' })
-
-    // BOTH browsers must land on the same result — a game that ends only for
-    // whoever clicked last is exactly the class of bug this test exists for.
-    for (const p of [host, guest]) {
-      await expect(p.page.getByTestId('game-over')).toBeVisible({ timeout: 20_000 })
-    }
-    const hostResult = await host.page.getByTestId('result').innerText()
-    const guestResult = await guest.page.getByTestId('result').innerText()
-
-    // They're phrased from each seat's point of view ("You win!" vs "Ana
-    // wins!"), so they agree on the OUTCOME rather than on the string.
-    const hostWon = hostResult.includes('You win')
-    const guestWon = guestResult.includes('You win')
-    if (hostResult.includes('shared win')) {
-      expect(guestResult).toContain('shared win')
-    } else {
-      expect(hostWon).not.toBe(guestWon)
-    }
-
-    // Each seat scored its own board — a shared fame pool would show the same
-    // number twice for the same player on both screens AND identical boards.
-    await expect(host.page.getByTestId('final-p0')).toBeVisible()
-    await expect(host.page.getByTestId('final-p1')).toBeVisible()
-
-    await host.page.context().close()
-    await guest.page.context().close()
-  })
-
   test('the log drawer offers a per-round "Copy detail" button in multiplayer', async ({ browser }) => {
     // Every flip pushes at least one debug line (see flip.ts's
     // determineTarget), but the server only ever SENDS debug lines as an
@@ -250,18 +212,12 @@ test.describe('a two-player game, played from both sides', () => {
     await guest.page.context().close()
   })
 
-  // The full-game test above proves the FLOW works, but its policy never
-  // spends fame — so hire, dismiss, and every card effect they trigger go
-  // completely unexercised, which is exactly the shape of gap that hid two
-  // Pig bugs. This plays the same game for real, across several seeds,
-  // because which cards come up (and therefore which effect prompts open) is
-  // entirely a function of the seed.
+  // Whole games from the lobby to a winner, spending fame: a policy that only
+  // ends turns leaves hire, dismiss and every card effect untouched, which is
+  // exactly the shape of gap that hid two Pig bugs. Several seeds, because which
+  // cards come up (and so which effect prompts open) depends on the seed.
   for (const seed of ['3', '11', '29']) {
     test(`a full game played for real — hiring, dismissing and effects — seed ${seed}`, async ({ browser }) => {
-      // A bought game is several times longer than the pass-policy one — more
-      // rounds, and an effect prompt to answer on many turns. Seed 11 runs to
-      // about a minute, which is close enough to the 90s default to flake.
-      test.setTimeout(180_000)
       const crashes: string[] = []
       const host = await openPlayer(browser, 'Ana')
       const guest = await openPlayer(browser, 'Bo')
@@ -292,6 +248,10 @@ test.describe('a two-player game, played from both sides', () => {
       } else {
         expect(hostResult.includes('You win')).not.toBe(guestResult.includes('You win'))
       }
+
+      // Each seat scored its own board.
+      await expect(host.page.getByTestId('final-p0')).toBeVisible()
+      await expect(host.page.getByTestId('final-p1')).toBeVisible()
 
       // No uncaught client exception anywhere in the run. Deliberately NOT an
       // assertion on the error banner: an illegal action is a normal race here
@@ -342,7 +302,8 @@ test.describe('a two-player game, played from both sides', () => {
 
   test('the host can start a rematch with the same seats from the end screen', async ({ browser }) => {
     const host = await openPlayer(browser, 'Ana')
-    const roomCode = await hostRoom(host, { seed: '11' })
+    // Threshold 1: these are about the end screen, so make round 1 the last.
+    const roomCode = await hostRoom(host, { seed: '11', threshold: '1' })
     const guest = await openPlayer(browser, 'Bo')
     await joinRoom(guest, roomCode)
     await host.page.getByTestId('start-game').click()
@@ -373,7 +334,8 @@ test.describe('a two-player game, played from both sides', () => {
 
   test('"Return to main screen" from the end screen leaves the room', async ({ browser }) => {
     const host = await openPlayer(browser, 'Ana')
-    const roomCode = await hostRoom(host, { seed: '11' })
+    // Threshold 1: these are about the end screen, so make round 1 the last.
+    const roomCode = await hostRoom(host, { seed: '11', threshold: '1' })
     const guest = await openPlayer(browser, 'Bo')
     await joinRoom(guest, roomCode)
     await host.page.getByTestId('start-game').click()

@@ -3,7 +3,7 @@ import type { GridPos, Slot as SlotData } from '../../../../packages/engine/type
 import { TappableCard } from './TappableCard'
 import type { DismissEntry } from '../../../../packages/engine/actions'
 import { DEAL_STAGGER_MS } from '../dealAnimation'
-import { gridCardKey } from '../animation/stage'
+import { gridCardKey, gridSlotKey } from '../animation/stage'
 import type { ZoomRequest } from './CardZoomSheet'
 
 export type SlotProps = {
@@ -55,11 +55,11 @@ const FACEDOWN_REVEAL_REM = 2.6
 
 export function Slot({ pos, slot, cards, dismissEntries, onDismiss, slotIndex, fame, readOnly, animateDeal = true, roundFame, touchMode, onZoom }: SlotProps) {
   if (!slot) {
-    return <div className="slot slot--empty" />
+    return <div className="slot slot--empty" data-anim-slot={gridSlotKey(pos)} />
   }
 
   return (
-    <div className="slot">
+    <div className="slot" data-anim-slot={gridSlotKey(pos)}>
       {slot.cards.map((cardId, i) => {
         const faceUp = slot.faceUp[i]
         const stackOffsetRem = slot.faceUp.slice(0, i).reduce((sum, fu) => sum + (fu ? FACEUP_REVEAL_REM : FACEDOWN_REVEAL_REM), 0)

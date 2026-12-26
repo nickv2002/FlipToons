@@ -153,6 +153,13 @@
   font-size: 0.8rem;
 }
 
+.settings-menu__check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+
 .settings-menu .touch-mode-toggle-wrap {
   flex-wrap: wrap;
 }

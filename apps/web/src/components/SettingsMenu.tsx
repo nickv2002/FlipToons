@@ -7,6 +7,8 @@ export type SettingsMenuProps = {
   onTouchModeChange: (next: boolean) => void
   animationSpeed: AnimationSpeed
   onAnimationSpeedChange: (next: AnimationSpeed) => void
+  muted: boolean
+  onMutedChange: (next: boolean) => void
 }
 
 const SPEEDS: { value: AnimationSpeed; label: string }[] = [
@@ -15,7 +17,7 @@ const SPEEDS: { value: AnimationSpeed; label: string }[] = [
   { value: 'off', label: 'Off' },
 ]
 
-export function SettingsMenu({ touchMode, onTouchModeChange, animationSpeed, onAnimationSpeedChange }: SettingsMenuProps) {
+export function SettingsMenu({ touchMode, onTouchModeChange, animationSpeed, onAnimationSpeedChange, muted, onMutedChange }: SettingsMenuProps) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
 
@@ -60,6 +62,10 @@ export function SettingsMenu({ touchMode, onTouchModeChange, animationSpeed, onA
             </div>
           </div>
           <p className="settings-menu__note">Slow makes it easy to see what the other players do. Off shows every move at once.</p>
+          <label className="settings-menu__check" data-testid="mute-toggle">
+            <input type="checkbox" checked={muted} onChange={(e) => onMutedChange(e.target.checked)} />
+            Mute sound
+          </label>
           <TouchModeToggle touchMode={touchMode} onChange={onTouchModeChange} />
         </div>
       )}

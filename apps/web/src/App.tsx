@@ -79,6 +79,12 @@ export function App() {
     saveSettings({ touchMode: next })
   }
 
+  const [muted, setMuted] = useState(() => loadSettings().muted)
+  const changeMuted = (next: boolean) => {
+    setMuted(next)
+    saveSettings({ muted: next })
+  }
+
   // A room code in the URL or a stored seat means "get me back into that
   // game." The old remote hook persisted nothing, so a refresh lost the room
   // with no way back in.
@@ -172,10 +178,13 @@ export function App() {
               onTouchModeChange={changeTouchMode}
               animationSpeed={animationSpeed}
               onAnimationSpeedChange={changeAnimationSpeed}
+              muted={muted}
+              onMutedChange={changeMuted}
               leaveLabel="Leave game"
               onLeave={leaveMatch}
             />
             <MatchView
+              muted={muted}
               match={table.shown}
               lobby={match.lobby}
               myPlayerId={match.myPlayerId}
@@ -257,6 +266,8 @@ export function App() {
             onTouchModeChange={changeTouchMode}
             animationSpeed={animationSpeed}
             onAnimationSpeedChange={changeAnimationSpeed}
+            muted={muted}
+            onMutedChange={changeMuted}
             leaveLabel="Abandon game"
             onLeave={abandonSolo}
           />

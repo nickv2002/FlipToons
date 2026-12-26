@@ -32,6 +32,7 @@ export type MatchViewProps = {
   onRematch: () => void
   // Owned by App (the TopBar's toggle sets it) and threaded down to the cards.
   touchMode: boolean
+  muted: boolean
   // Empty for every room with no bot seats — OpponentBoards renders nothing
   // extra in that case, which is what keeps plain multiplayer unaffected.
   botSeatIds?: Set<string>
@@ -77,7 +78,7 @@ function toMatchAction(action: Action): MatchAction | null {
   }
 }
 
-export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch, touchMode, botSeatIds = new Set(), thinkingSeatId = null, catchingUp = false }: MatchViewProps) {
+export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch, touchMode, muted, botSeatIds = new Set(), thinkingSeatId = null, catchingUp = false }: MatchViewProps) {
   const myIndex = match.players.findIndex((p) => p.playerId === myPlayerId)
   const me = match.players[myIndex]
   const isHost = lobby.seats.find((s) => s.playerId === myPlayerId)?.isHost ?? false
@@ -116,7 +117,7 @@ export function MatchView({ match, lobby, myPlayerId, onAct, onLeave, onRematch,
 
   return (
     <div className="match" data-phase={phase} data-testid="match">
-      <TurnAlert active={isMyTurn} turnKey={turnKey} />
+      <TurnAlert active={isMyTurn} turnKey={turnKey} muted={muted} />
 
       <FameRace rows={fameRows(match, myPlayerId, nameOf, fames)} threshold={match.shared.fameToTriggerEndgame} />
 

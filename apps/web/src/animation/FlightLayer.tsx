@@ -1,19 +1,21 @@
 import { useLayoutEffect, useRef } from 'react'
 import { cardsById } from '../../../../packages/engine/setup'
 import { Card } from '../components/Card'
-import { labelShift } from './geometry'
-import type { Flight } from './stage'
+import { inView, labelShift } from './geometry'
+import { drain, fadeRect, LABEL_SPACE, viewport } from './stage'
+import type { Fade, Flight } from './stage'
 
 const cards = cardsById()
 
-// Cards on their way from one place to another, drawn over the page.
-export function FlightLayer({ flights, onDone }: { flights: Flight[]; onDone: (id: number) => void }) {
+// Cards on their way from one place to another, or out of the game, drawn over
+// the page.
+export function FlightLayer({ flights, onDone }: { flights: (Flight | Fade)[]; onDone: (id: number) => void }) {
   if (flights.length === 0) return null
   return (
     <div className="flights" aria-hidden="true" data-testid="flights">
-      {flights.map((flight) => (
-        <FlyingCard key={flight.id} flight={flight} onDone={onDone} />
-      ))}
+      {flights.map((flight) =>
+        flight.kind === 'fly' ? <FlyingCard key={flight.id} flight={flight} onDone={onDone} /> : <FadingCard key={flight.id} fade={flight} onDone={onDone} />,
+      )}
     </div>
   )
 }
@@ -82,6 +84,63 @@ function FlyingCard({ flight, onDone }: { flight: Flight; onDone: (id: number) =
       {flight.label && (
         <div className="flights__label" ref={label}>
           {flight.label}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// A dismissed card drains away where it was. Going nowhere is what tells it
+// apart from a hire.
+function FadingCard({ fade, onDone }: { fade: Fade; onDone: (id: number) => void }) {
+  const ghost = useRef<HTMLDivElement>(null)
+  const label = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const rect = fadeRect(fade)
+    const view = viewport()
+    if (!rect || !inView(rect, view)) {
+      onDone(fade.id)
+      return
+    }
+    const { delay, lift, travel } = fade.timing
+    const running: (Animation | undefined)[] = []
+
+    if (ghost.current) {
+      Object.assign(ghost.current.style, {
+        left: `${rect.left}px`,
+        top: `${rect.top}px`,
+        width: `${rect.width}px`,
+        height: `${rect.height}px`,
+        // Under the header, like the board it is on.
+        clipPath: `inset(${Math.max(0, view.topInset - rect.top)}px 0 0)`,
+      })
+      running.push(drain(ghost.current, delay + lift, travel))
+    }
+    if (label.current) {
+      const above = rect.top - LABEL_SPACE >= view.topInset
+      const x = rect.left + rect.width / 2
+      Object.assign(label.current.style, {
+        left: `${x + labelShift(x, label.current.offsetWidth, view.width)}px`,
+        top: `${above ? rect.top - LABEL_SPACE / 2 : rect.top + rect.height + LABEL_SPACE / 2}px`,
+      })
+      const duration = lift + travel
+      running.push(label.current.animate([{ opacity: 0 }, { opacity: 1, offset: Math.min(0.3, 150 / duration) }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { delay, duration, fill: 'both' }))
+    }
+    running[0]!.onfinish = () => onDone(fade.id)
+    return () => running.forEach((a) => a?.cancel())
+  }, [fade, onDone])
+
+  return (
+    <div className="flights__fade">
+      {fade.ghost && (
+        <div className="flights__ghost" ref={ghost}>
+          <Card card={cards[fade.move.cardId]} readOnly />
+        </div>
+      )}
+      {fade.label && (
+        <div className="flights__label" ref={label}>
+          {fade.label}
         </div>
       )}
     </div>

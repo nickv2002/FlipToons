@@ -201,6 +201,18 @@ describe('planStep', () => {
     expect(own.before).toBeLessThan(800)
   })
 
+  test('a dismissal has its own timing, and leaves a hire its own', () => {
+    const next = table({ players: [seat('a', { dismissed: ['bee'] }), seat('b')] })
+    const dismissal = diffTables(table({ players: [seat('a', { grid: gridWith('bee') }), seat('b')] }), next)
+    for (const timing of [TIMINGS.slow, TIMINGS.fast]) {
+      const opts = { atOnce: false, me: 'b', backlog: 0, gridRows: 2 }
+      expect(planStep(dismissal, timing, opts).flights).toEqual([{ delay: 0, lift: timing.hold, travel: timing.fade }])
+      expect(planStep(hire, timing, opts).flights).toEqual([{ delay: 0, lift: timing.lift, travel: timing.travel }])
+    }
+    // Your own is already done, so it only has to be seen, not waited for.
+    expect(planStep(dismissal, TIMINGS.slow, { atOnce: true, me: 'a', backlog: 0, gridRows: 2 }).before).toBe(0)
+  })
+
   test("someone else's move is shown before its result, and hurries when others wait", () => {
     const calm = planStep(hire, TIMINGS.slow, { atOnce: false, me: 'b', backlog: 0, gridRows: 2 })
     expect(calm.before).toBe(TIMINGS.slow.lift + TIMINGS.slow.travel)

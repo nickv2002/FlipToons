@@ -31,6 +31,21 @@
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
 }
 
+/* A dismissed card's stand-in, which looks as it did on the board. */
+.flights__ghost {
+  position: absolute;
+  will-change: transform, opacity, filter;
+}
+
+.flights__ghost .card {
+  height: 100%;
+  min-height: 0;
+}
+
+.flights__fade .flights__label {
+  translate: -50% -50%;
+}
+
 .flights__label {
   position: absolute;
   width: max-content;

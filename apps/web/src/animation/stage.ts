@@ -1,6 +1,6 @@
 import { cardsById } from '../../../../packages/engine/setup'
 import type { GridPos } from '../../../../packages/engine/types'
-import { endPoint, startPoint } from './geometry'
+import { endPoint, inView, startPoint } from './geometry'
 import type { Point, Rect, Viewport } from './geometry'
 import type { FlightTiming, Plan } from './plan'
 import type { Move, TableDiff } from './tableDiff'
@@ -11,6 +11,7 @@ import type { Move, TableDiff } from './tableDiff'
 const cards = cardsById()
 
 export type Flight = {
+  kind: 'fly'
   id: number
   cardId: string
   label: string | null
@@ -24,6 +25,22 @@ export type Flight = {
   timing: FlightTiming
 }
 
+// A dismissed card, which goes nowhere (FlightLayer's FadingCard).
+export type Fade = {
+  kind: 'fade'
+  id: number
+  move: Dismissal
+  label: string | null
+  // The board already shows the result, so a copy of the card has to do the
+  // fading. Otherwise the card itself does (see vacate).
+  ghost: boolean
+  // How far down its slot the card sat, if it was in a stack.
+  offset: number
+  timing: FlightTiming
+}
+
+type Dismissal = Extract<Move, { kind: 'dismiss' }>
+
 const EASE = 'cubic-bezier(0.4, 0, 0.2, 1)'
 
 const find = (selector: string) => document.querySelector<HTMLElement>(selector)
@@ -32,10 +49,22 @@ const chip = (playerId: string, pile: 'deck' | 'dismissed') => find(`${board(pla
 const marketCard = (index: number) => find(`[data-anim-market="${index}"] .card`)
 
 export function gridCardKey(pos: GridPos, index: number): string {
-  return `${pos.section}-${pos.row}-${pos.col}-${index}`
+  return `${gridSlotKey(pos)}-${index}`
 }
 
-function viewport(): Viewport {
+export function gridSlotKey(pos: GridPos): string {
+  return `${pos.section}-${pos.row}-${pos.col}`
+}
+
+const gridSlot = (move: Dismissal) => find(`${board(move.playerId)} [data-anim-slot="${gridSlotKey(move.pos)}"]`)
+
+// The card on its board, or in the prompt that is standing in for the board.
+function dismissedCard(move: Dismissal): HTMLElement | null {
+  const key = gridCardKey(move.pos, move.index)
+  return find(gridSlot(move) ? `${board(move.playerId)} [data-anim-card="${key}"]` : `[data-anim-option="${key}"] .card`)
+}
+
+export function viewport(): Viewport {
   const header = find('.top-bar')?.getBoundingClientRect()
   return { width: document.documentElement.clientWidth, height: window.innerHeight, topInset: Math.max(0, header?.bottom ?? 0) }
 }
@@ -45,7 +74,7 @@ export function sourceOf(move: Move): HTMLElement | null {
     case 'hire':
       return marketCard(move.slotIndex)
     case 'dismiss':
-      return find(`${board(move.playerId)} [data-anim-card="${gridCardKey(move.pos, move.index)}"] .card`)
+      return dismissedCard(move)
     case 'recover':
       return chip(move.fromPlayerId, 'dismissed')
     case 'place':
@@ -83,11 +112,11 @@ export function labelOf(move: Move, me: string | null, nameOf: (playerId: string
   }
 }
 
-const LABEL_SPACE = 32
+export const LABEL_SPACE = 32
 
 let nextFlightId = 1
 
-export function buildFlight(move: Move, timing: FlightTiming, label: string | null): Flight | null {
+export function buildFlight(move: Exclude<Move, Dismissal>, timing: FlightTiming, label: string | null): Flight | null {
   const source = sourceOf(move)
   const target = targetOf(move)
   if (!source || !target) return null
@@ -101,6 +130,7 @@ export function buildFlight(move: Move, timing: FlightTiming, label: string | nu
   const to = endPoint(goal, view)
   const start = startPoint(from, view)
   return {
+    kind: 'fly',
     id: nextFlightId++,
     cardId: move.cardId,
     label,
@@ -113,14 +143,45 @@ export function buildFlight(move: Move, timing: FlightTiming, label: string | nu
   }
 }
 
-// Leaves a gap where a card is being lifted from. Cancel to undo.
-export function vacate(move: Move, delay: number): Animation | undefined {
-  if (move.kind !== 'hire' && move.kind !== 'dismiss') return undefined
+export function buildFade(move: Dismissal, timing: FlightTiming, label: string | null, ghost: boolean): Fade | null {
+  if (!ghost && !label) return null
+  const card = dismissedCard(move)
+  const slot = gridSlot(move)
+  const offset = card && slot ? card.getBoundingClientRect().top - slot.getBoundingClientRect().top : 0
+  return { kind: 'fade', id: nextFlightId++, move, label, ghost, offset, timing }
+}
+
+// Where the fade is on the page now: a prompt closing can move the board as
+// the result appears, so this can't be measured any earlier. A copy keeps to
+// its slot, which may have shrunk, so it never covers the card below.
+export function fadeRect({ move, ghost, offset }: Fade): Rect | null {
+  const box = (ghost ? gridSlot(move) : dismissedCard(move))?.getBoundingClientRect()
+  const inset = ghost ? offset : 0
+  return box ? { left: box.left, top: box.top + inset, width: box.width, height: box.height - inset } : null
+}
+
+// A card fading somewhere scrolled away has nothing to show, so it takes no time.
+export function worthPlaying(move: Move): boolean {
+  if (move.kind !== 'dismiss') return true
+  const box = dismissedCard(move)?.getBoundingClientRect()
+  return box !== undefined && inView(box, viewport())
+}
+
+// How every card that is removed rather than bought goes: grey first, so it
+// can't be taken for one on its way to a deck.
+export function drain(el: HTMLElement | null, delay: number, duration: number): Animation | undefined {
+  return el?.animate([{ filter: 'grayscale(1)', offset: 0.35 }, { filter: 'grayscale(1)', opacity: 0, transform: 'scale(0.94)' }], { delay, duration, fill: 'forwards', easing: 'ease-in' })
+}
+
+// Leaves a gap where a card is being lifted from, or fades it. Cancel to undo.
+export function vacate(move: Move, { delay, lift, travel }: FlightTiming): Animation | undefined {
+  if (move.kind === 'dismiss') return drain(dismissedCard(move), delay + lift, travel)
+  if (move.kind !== 'hire') return undefined
   return sourceOf(move)?.animate([{ opacity: 0 }, { opacity: 0 }], { delay, duration: 1, fill: 'forwards' })
 }
 
 export function fadeOutMarket(slots: number[], duration: number): (Animation | undefined)[] {
-  return slots.map((i) => marketCard(i)?.animate([{ opacity: 0, offset: 1 }], { duration, fill: 'forwards', easing: 'ease-in' }))
+  return slots.map((i) => drain(marketCard(i), 0, duration))
 }
 
 // Where each market slot sits within the market, which a new deal can move

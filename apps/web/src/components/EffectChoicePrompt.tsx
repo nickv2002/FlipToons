@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Card as CardData, CardId } from '../../../../packages/engine/cards/types'
 import type { GridPos } from '../../../../packages/engine/types'
 import type { DismissTarget, HireFromDismissedTarget, PendingChoice } from '../../../../packages/engine/hireChoices'
+import { gridCardKey } from '../animation/stage'
 import { Card } from './Card'
 
 export type EffectChoiceSelection = DismissTarget | HireFromDismissedTarget | number | number[] | 'skip'
@@ -122,7 +123,7 @@ export function EffectChoicePrompt({ cardName, choice, cards, fame, market, onRe
         <div className="effect-choice__cards">
           {isDismiss &&
             choice.options.map((t, n) => (
-              <div className="effect-choice__option" key={`${t.pos.section}-${t.pos.row}-${t.pos.col}-${t.index}`}>
+              <div className="effect-choice__option" key={gridCardKey(t.pos, t.index)} data-anim-option={gridCardKey(t.pos, t.index)}>
                 <Card
                   testId={`effect-choice-option-${n}`}
                   card={cards[t.cardId]}

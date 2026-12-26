@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
+import { applyAction, buildNewGameState } from '../packages/engine/actions'
+import { emptyGrid, setSlot } from '../packages/engine/grid'
 import { hostRoom, joinRoom, openPlayer, playToEnd, seedSettings } from './helpers'
 import type { Player } from './helpers'
 
@@ -8,7 +10,7 @@ import type { Player } from './helpers'
 
 declare global {
   interface Window {
-    seen: { label: string; round: string; turn: string; deck: string; x: number; y: number }[]
+    seen: { label: string; round: string; turn: string; deck: string; x: number; y: number; opacity: number }[]
   }
 }
 
@@ -25,8 +27,9 @@ async function startWithBots(browser: Browser, speed: 'slow' | 'fast', bots: num
   return human
 }
 
-// Samples every frame a labelled card is in the air: what the page said, how
-// many cards the mover's deck showed, and where the card was.
+// Samples every frame a labelled card is moving: what the page said, how many
+// cards the mover's deck showed, and where the card was. A dismissed card is the
+// one on the board that is losing its colour, so it has none until that starts.
 async function watchFlights(page: Page): Promise<void> {
   await page.evaluate(() => {
     window.seen = []
@@ -36,7 +39,9 @@ async function watchFlights(page: Page): Promise<void> {
         if (getComputedStyle(label).visibility === 'hidden') continue // waiting for the card before it
         const name = (label.textContent ?? '').split(/ (?:hires|dismisses|takes|puts) /)[0]
         const board = [...document.querySelectorAll('[data-anim-board]')].find((b) => b.querySelector('h2')?.textContent?.startsWith(name))
-        const box = label.parentElement!.querySelector('.card')!.getBoundingClientRect()
+        const drained = () => [...(board?.querySelectorAll('[data-anim-card]') ?? [])].find((c) => getComputedStyle(c).filter !== 'none')
+        const card = label.closest('.flights__card') ? label.parentElement!.querySelector('.card') : drained()
+        const box = card?.getBoundingClientRect() ?? new DOMRect(NaN, NaN)
         window.seen.push({
           label: label.textContent ?? '',
           round: text('[data-testid="round"]'),
@@ -44,6 +49,7 @@ async function watchFlights(page: Page): Promise<void> {
           deck: board?.querySelector('[data-anim-chip="deck"]')?.textContent ?? '',
           x: box.left + box.width / 2,
           y: box.top + box.height / 2,
+          opacity: card ? Number(getComputedStyle(card).opacity) : 1,
         })
       }
       requestAnimationFrame(sample)
@@ -152,6 +158,84 @@ test.describe('card animations', () => {
     })
     expect(state).toEqual({ left: 'Actions remaining1', endable: true, flying: 1 })
     await expect(page.getByTestId('flights')).toHaveCount(0)
+  })
+
+  test("a bot's dismissed card fades to nothing where it is", async ({ browser }) => {
+    const { page } = await startWithBots(browser, 'slow', 2)
+    await page.setViewportSize({ width: 1280, height: 1400 }) // every board in view
+    await passUntil(page, () => page.evaluate(() => window.seen.some((s) => s.label.includes(' dismisses ')) && document.querySelector('.flights') === null))
+
+    const frames = await page.evaluate(() => {
+      const { label, round } = window.seen.find((s) => s.label.includes(' dismisses '))!
+      return window.seen.filter((s) => s.label === label && s.round === round && !Number.isNaN(s.x))
+    })
+    const [first, last] = [frames[0], frames.at(-1)!]
+    expect(first.opacity).toBeGreaterThan(0.8)
+    expect(last.opacity).toBeLessThan(0.3)
+    expect(Math.hypot(last.x - first.x, last.y - first.y)).toBeLessThan(5)
+    await page.context().close()
+  })
+
+  // Solo, on a phone, with the start of a round changed to suit.
+  async function soloWith(page: Page, cards: string[][]): Promise<void> {
+    const { state } = applyAction(buildNewGameState(3, 'normal', 1), { kind: 'flip' })
+    const grid = emptyGrid()
+    cards.forEach((ids, i) => setSlot(grid, { section: 'base', row: Math.floor(i / 3), col: i % 3 }, { cards: ids, faceUp: ids.map(() => true) }))
+    const save = JSON.stringify({ state: { ...state, grid, fame: 20, lastCheckFame: null }, log: [], debugLog: [] })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await seedSettings(page, { animationSpeed: 'slow' })
+    await page.addInitScript((value) => localStorage.setItem('fliptoons-solo-save-v1', value), save)
+    await page.goto('/')
+    await expect(page.locator('.card--dealt').first()).toBeVisible()
+  }
+
+  // Clicks, then says what is on the page two frames later.
+  const clickAndLook = (page: Page, selector: string) =>
+    page.locator(selector).first().evaluate((el: HTMLElement) => {
+      el.click()
+      return new Promise<{ dismissed: string; flying: number; ghost: number[] | null; slot: number[] }>((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            const at = (e: Element | null) => (e ? [e.getBoundingClientRect().left, e.getBoundingClientRect().top].map(Math.round) : null)
+            resolve({
+              dismissed: document.querySelector('[data-anim-chip="dismissed"]')!.textContent!,
+              flying: document.querySelectorAll('.flights__card').length,
+              ghost: at(document.querySelector('.flights__ghost')),
+              slot: at(document.querySelector('[data-anim-slot="base-0-0"]'))!,
+            })
+          }),
+        ),
+      )
+    })
+  const STARTERS = [['bee'], ['snail'], ['bee'], ['bee'], ['snail'], ['bee']]
+  const FIRST_CARD = '[data-anim-card="base-0-0-0"] button'
+
+  test('your own dismissal shows its result at once, and the card fades where it was', async ({ page }) => {
+    await soloWith(page, STARTERS)
+    const { dismissed, flying, ghost, slot } = await clickAndLook(page, FIRST_CARD)
+    expect({ dismissed, flying }).toEqual({ dismissed: 'Dismissed1', flying: 0 })
+    expect(ghost).toEqual(slot)
+    await expect(page.getByTestId('flights')).toHaveCount(0)
+  })
+
+  test('a dismissal scrolled out of view draws nothing', async ({ page }) => {
+    await soloWith(page, STARTERS)
+    await page.setViewportSize({ width: 390, height: 450 })
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    await expect(page.locator(FIRST_CARD)).not.toBeInViewport()
+    const { dismissed, flying, ghost } = await clickAndLook(page, FIRST_CARD)
+    expect({ dismissed, flying, ghost }).toEqual({ dismissed: 'Dismissed1', flying: 0, ghost: null })
+  })
+
+  // The Alligator's prompt takes the board's place until the next deal.
+  test('a card dismissed from a prompt that hides the board fades in the prompt', async ({ page }) => {
+    await soloWith(page, [['alligator'], ['snail', 'camel'], ['bee'], ['bee'], ['snail'], ['bee']])
+    await page.getByTestId('end-turn').click()
+    await page.getByTestId('effect-choice-option-0').click()
+    const [chosen, other] = [0, 1].map((n) => page.getByTestId(`effect-choice-option-${n}`))
+    await expect(chosen).toHaveCSS('filter', 'grayscale(1)', { timeout: 2000 })
+    await expect(other).toHaveCSS('filter', 'none', { timeout: 200 })
+    await expect(page.getByTestId('round')).toHaveText('Round 2')
   })
 
   for (const speed of ['slow', 'fast'] as const) {

@@ -6,6 +6,9 @@ export type Timing = {
   // A moving card is first held up in place (lift), then travels.
   lift: number
   travel: number
+  // A dismissed card stays put: it keeps its colour (hold), then goes (fade).
+  hold: number
+  fade: number
   // Between the starts of two cards moving in one step.
   stagger: number
   leave: number
@@ -18,10 +21,11 @@ export type Timing = {
 }
 
 export const TIMINGS: Record<Exclude<AnimationSpeed, 'off'>, Timing> = {
-  slow: { lift: 500, travel: 800, stagger: 700, leave: 400, arrive: 600, beat: 350, dealStagger: 260, dealFlip: 450 },
-  fast: { lift: 110, travel: 300, stagger: 180, leave: 160, arrive: 240, beat: 60, dealStagger: 100, dealFlip: 220 },
+  slow: { lift: 500, travel: 800, hold: 400, fade: 900, stagger: 700, leave: 400, arrive: 600, beat: 350, dealStagger: 260, dealFlip: 450 },
+  fast: { lift: 110, travel: 300, hold: 130, fade: 420, stagger: 180, leave: 160, arrive: 240, beat: 60, dealStagger: 100, dealFlip: 220 },
 }
 
+// For a dismissal, `lift` is its hold and `travel` its fade.
 export type FlightTiming = { delay: number; lift: number; travel: number }
 
 export type Plan = {
@@ -56,7 +60,8 @@ export function planStep(diff: TableDiff, timing: Timing, opts: { atOnce: boolea
   let delay = 0
   const flights = diff.moves.map((move) => {
     const own = move.playerId === opts.me
-    const flight = { delay, lift: timing.lift * p * (own ? 0.2 : 1), travel: timing.travel * p * (own ? 0.75 : 1) }
+    const [lift, travel] = move.kind === 'dismiss' ? [timing.hold, timing.fade] : [timing.lift, timing.travel]
+    const flight = { delay, lift: lift * p * (own ? 0.2 : 1), travel: travel * p * (own ? 0.75 : 1) }
     delay += timing.stagger * p * (own ? 0.4 : 1)
     return flight
   })

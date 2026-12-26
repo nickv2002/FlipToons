@@ -128,7 +128,8 @@ test.describe('card animations', () => {
       return [...starts.values()].filter((e) => e.late > e.frames * 0.15).length
     })
     expect(stray).toBe(0)
-    expect((await crossing())!.length).toBeGreaterThanOrEqual(3)
+    const seen = (await crossing())!
+    expect(seen.length, JSON.stringify(seen)).toBeGreaterThanOrEqual(3)
 
     await page.context().close()
   })

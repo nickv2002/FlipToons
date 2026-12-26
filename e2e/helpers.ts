@@ -39,6 +39,40 @@ export async function disableTouchMode(page: Page): Promise<void> {
   await seedSettings(page)
 }
 
+declare global {
+  interface Window {
+    sends: number
+    answered: number
+  }
+}
+
+// Tracks whether the server has answered what the page last sent. A message
+// counts two frames after it arrives, by which time it has been drawn, and only
+// answers what was sent before it arrived.
+function trackReplies(): void {
+  window.sends = 0
+  window.answered = 0
+  window.WebSocket = class extends WebSocket {
+    constructor(url: string | URL, protocols?: string | string[]) {
+      super(url, protocols)
+      this.addEventListener('message', () => {
+        const upTo = window.sends
+        requestAnimationFrame(() => requestAnimationFrame(() => (window.answered = upTo)))
+      })
+    }
+    send(data: Parameters<WebSocket['send']>[0]): void {
+      window.sends++
+      super.send(data)
+    }
+  }
+}
+
+async function waitForReply(page: Page): Promise<void> {
+  // Returns at once after a click that sent nothing. Bounded in case the server
+  // never answers, which the loop's own stall report then explains.
+  await page.waitForFunction(() => window.answered >= window.sends, undefined, { timeout: 3000 }).catch(() => {})
+}
+
 // The endgame threshold the standard suite uses. Deliberately far below the
 // rulebook's 30 so a full game finishes in a couple of rounds; the long-form
 // harness overrides it back up. That knob exists on the create-room message
@@ -54,6 +88,7 @@ export async function openPlayer(browser: Browser, name: string, animationSpeed:
   // so hostRoom/joinRoom fill it.
   const context = await browser.newContext()
   const page = await context.newPage()
+  await page.addInitScript(trackReplies)
   await seedSettings(page, { animationSpeed })
   await page.goto('/')
   return { page, name }
@@ -119,6 +154,9 @@ export async function present(page: Page, selector: string): Promise<boolean> {
 // broadcast detaches it outright. Unbounded, one such click eats the entire
 // test and reports a timeout rather than the thing that was actually wrong.
 export async function tryClick(page: Page, testId: string): Promise<boolean> {
+  // isEnabled() on a control that isn't there waits out its whole timeout, and
+  // the play loop asks for absent controls on every step.
+  if (!(await present(page, `[data-testid="${testId}"]`))) return false
   const target = page.getByTestId(testId)
   if (!(await target.isEnabled({ timeout: 1000 }).catch(() => false))) return false
   try {
@@ -256,7 +294,7 @@ export class PlayStallError extends Error {
 
 export async function playToEnd(players: Player[], opts: PlayOptions = {}): Promise<PlayTally> {
   const policy = opts.policy ?? 'pass'
-  const maxSteps = opts.maxSteps ?? 300
+  const maxSteps = opts.maxSteps ?? 1500
   const perSeatDismisses = opts.dismissBudget ?? DISMISSES_PER_SEAT
   const hirePreference = opts.hirePreference ?? 'cheapest'
   const dismissFirst = opts.dismissFirst ?? false
@@ -292,7 +330,11 @@ export async function playToEnd(players: Player[], opts: PlayOptions = {}): Prom
     await recordErrors(players, tally)
 
     let acted = false
+    // The page last looked at, which is the one that clicked if any did.
+    let actor = players[0].page
     for (const { page, name } of players) {
+      actor = page
+
       // There is no flip to press: the Flip takes no player input, so the
       // server advances it (rooms.ts's advanceSharedPhases) and the phase
       // arrives already revealed. What used to stall here was a Flip nobody
@@ -451,9 +493,11 @@ export async function playToEnd(players: Player[], opts: PlayOptions = {}): Prom
       }
     }
 
-    // Settle after acting as well as after idling: re-reading the instant a
-    // click lands is what manufactures the stale "it's my turn" read above.
-    await players[0].page.waitForTimeout(acted ? 80 : 150)
+    // Settle after acting as well as after idling: re-reading before the server
+    // has answered finds the same button still live, clicks it twice, and
+    // raises an error banner.
+    if (acted) await waitForReply(actor)
+    else await players[0].page.waitForTimeout(100)
   }
   const why = step >= maxSteps ? `maxSteps (${maxSteps})` : `deadline (${opts.deadlineMs}ms)`
   throw new PlayStallError(
@@ -490,7 +534,8 @@ async function promptCardName(page: Page): Promise<string | null> {
 // the round changes out of the transcript with it.
 async function roundMarker(page: Page): Promise<string | null> {
   const round = await page.getByTestId('round').innerText({ timeout: 1000 }).catch(() => null)
-  const phase = await page.getByTestId('phase').innerText({ timeout: 500 }).catch(() => null)
+  // No chip is normal, so don't wait for one.
+  const phase = (await present(page, '[data-testid="phase"]')) ? await page.getByTestId('phase').innerText({ timeout: 500 }).catch(() => null) : null
   if (!round) return phase
   return phase ? `${round} · ${phase}` : round
 }

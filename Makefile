@@ -59,7 +59,7 @@ e2e:
 
 ## Long-form 2-player game at the real fame threshold — a debugging harness, NOT part of `make e2e`
 e2e-long:
-	FLIPTOONS_LONGFORM=1 bunx playwright test e2e/longform.e2e.ts
+	FLIPTOONS_LONGFORM=1 bunx playwright test e2e/longform.e2e.ts --workers=1
 
 ## Build apps/web, deploy apps/worker to Cloudflare, then verify the live site matches
 deploy:

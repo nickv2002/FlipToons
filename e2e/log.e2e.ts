@@ -9,7 +9,7 @@ import { hostRoom, openPlayer, settleToMarket } from './helpers'
 // the page itself saves on every reload.
 async function startSolo(page: Page, touchMode: boolean): Promise<void> {
   await page.goto('/')
-  await page.evaluate((on) => localStorage.setItem('fliptoons.settings.v1', JSON.stringify({ touchMode: on })), touchMode)
+  await page.evaluate((on) => localStorage.setItem('fliptoons.settings.v1', JSON.stringify({ touchMode: on, animationSpeed: 'off' })), touchMode)
   await page.reload()
   await page.getByTestId('mode-solo').click()
   await page.getByTestId('season-1').click()

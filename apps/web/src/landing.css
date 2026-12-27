@@ -264,6 +264,67 @@
   font-size: 1rem;
 }
 
+/* ---------- Table's wave ---------- */
+
+/* A raised hand reaches just past the drawing's box. */
+.mode-card--table svg {
+  overflow: visible;
+}
+
+/* Each arm turns about its shoulder, in the drawing's own units. The two share
+   a long cycle and sit half of it apart, so they take turns. */
+.table-trio__wave--person {
+  transform-origin: 14px 33px;
+}
+
+.table-trio__wave--robot {
+  transform-origin: 101px 34px;
+}
+
+.table-trio--animated .table-trio__wave--person {
+  animation: trio-wave-person 9s ease-in-out 2.5s infinite;
+}
+
+.table-trio--animated .table-trio__wave--robot {
+  animation: trio-wave-robot 9s ease-in-out 7s infinite;
+}
+
+/* The person's arm hangs at rest, so it goes up first. */
+@keyframes trio-wave-person {
+  0%,
+  22%,
+  100% {
+    rotate: 0deg;
+  }
+  5%,
+  11%,
+  17% {
+    rotate: 112deg;
+  }
+  8%,
+  14% {
+    rotate: 134deg;
+  }
+}
+
+/* The robot's is already up: it only has to wag, away from its head. */
+@keyframes trio-wave-robot {
+  0%,
+  18%,
+  100% {
+    rotate: 0deg;
+  }
+  3%,
+  9%,
+  15% {
+    rotate: 24deg;
+  }
+  6%,
+  12% {
+    rotate: -6deg;
+  }
+}
+
 /* ---------- Solo's deck ---------- */
 
 .solo-deck {

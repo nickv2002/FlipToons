@@ -281,28 +281,28 @@
 }
 
 /* Robot, a second's rest, person, a second's rest: each waves for the first
-   quarter of a four second cycle, half a cycle apart. */
+   third of the cycle, half a cycle apart. */
 .table-trio--animated .table-trio__wave--robot {
-  animation: trio-wave-robot 4s ease-in-out 0.5s infinite;
+  animation: trio-wave-robot 5.6s ease-in-out 0.5s infinite;
 }
 
 .table-trio--animated .table-trio__wave--person {
-  animation: trio-wave-person 4s ease-in-out 2.5s infinite;
+  animation: trio-wave-person 5.6s ease-in-out 3.3s infinite;
 }
 
 /* The person's arm hangs at rest, so it goes up first. */
 @keyframes trio-wave-person {
   0%,
-  25%,
+  33%,
   100% {
     rotate: 0deg;
   }
-  6%,
-  14% {
+  9%,
+  19% {
     rotate: 112deg;
   }
-  10%,
-  18% {
+  14%,
+  24% {
     rotate: 134deg;
   }
 }
@@ -310,16 +310,16 @@
 /* The robot's is already up: it only has to wag, away from its head. */
 @keyframes trio-wave-robot {
   0%,
-  25%,
+  33%,
   100% {
     rotate: 0deg;
   }
-  4%,
-  14% {
+  6%,
+  20% {
     rotate: 24deg;
   }
-  9%,
-  19% {
+  13%,
+  27% {
     rotate: -6deg;
   }
 }
